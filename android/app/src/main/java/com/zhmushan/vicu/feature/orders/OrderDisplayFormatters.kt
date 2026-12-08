@@ -89,6 +89,17 @@ object OrderDisplayFormatters {
             else -> rawTif?.uppercase().orEmpty().ifEmpty { "—" }
         }
 
+    fun compactTifLabel(rawTif: String?): String =
+        when (rawTif?.trim()?.lowercase()) {
+            "day" -> "Day"
+            "gtc" -> "GTC"
+            "ioc" -> "IOC"
+            "fok" -> "FOK"
+            "opg" -> "OPG"
+            "cls" -> "CLS"
+            else -> rawTif?.trim()?.uppercase().orEmpty().ifEmpty { "—" }
+        }
+
     fun positionIntentLabel(rawIntent: String?, resources: Resources): String? =
         when (rawIntent?.trim()?.lowercase()) {
             "buy_to_open" -> resources.getString(R.string.orders_detail_position_intent_buy_to_open)
@@ -110,10 +121,14 @@ object OrderDisplayFormatters {
     fun compactQuantityOrNotional(order: AlpacaOrder, resources: Resources): String {
         val qty = order.quantity?.let { NumberParser.decimal(it) }?.takeIf { it > BigDecimal.ZERO }
         if (qty != null) {
-            return resources.getString(
-                R.string.android_home_shares_format,
-                NumberText.trimTrailingZeros(qty.toPlainString()),
-            )
+            val trimmed = NumberText.trimTrailingZeros(qty.toPlainString())
+            val isOption = order.assetClass.equals("us_option", ignoreCase = true) ||
+                com.zhmushan.vicu.core.model.OptionContractDescriptor.isOccSymbol(order.symbol)
+            return if (isOption) {
+                "$trimmed ${resources.getString(R.string.trade_option_contract_unit)}"
+            } else {
+                resources.getString(R.string.android_home_shares_format, trimmed)
+            }
         }
         val notional = order.notional?.let { NumberParser.decimal(it) }?.takeIf { it > BigDecimal.ZERO }
         if (notional != null) {

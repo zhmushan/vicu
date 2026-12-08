@@ -11,6 +11,18 @@ import com.zhmushan.vicu.core.model.AlpacaMarketBar
 import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
 import com.zhmushan.vicu.core.model.AlpacaNewsArticle
 import com.zhmushan.vicu.core.model.AlpacaNewsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionBarsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionChainPage
+import com.zhmushan.vicu.core.model.AlpacaOptionContract
+import com.zhmushan.vicu.core.model.AlpacaOptionContractType
+import com.zhmushan.vicu.core.model.AlpacaOptionContractsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionFeed
+import com.zhmushan.vicu.core.model.AlpacaOptionGreeks
+import com.zhmushan.vicu.core.model.AlpacaOptionQuote
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshot
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshotsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionTrade
+import com.zhmushan.vicu.core.model.AlpacaOptionTradesPage
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
 import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
@@ -20,6 +32,7 @@ import com.zhmushan.vicu.core.model.AlpacaStockQuotesPage
 import com.zhmushan.vicu.core.model.AlpacaStockSnapshot
 import com.zhmushan.vicu.core.model.AlpacaStockTrade
 import com.zhmushan.vicu.core.model.AlpacaWatchlist
+import com.zhmushan.vicu.core.model.AssetChartRange
 import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.MarketActiveSymbol
@@ -27,6 +40,7 @@ import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketMostActiveSort
 import com.zhmushan.vicu.core.model.MarketMover
 import com.zhmushan.vicu.core.model.MarketOverview
+import com.zhmushan.vicu.core.model.OptionHistoricalWindow
 import com.zhmushan.vicu.core.model.OrderDraft
 import com.zhmushan.vicu.core.model.PortfolioHistoryPoint
 import com.zhmushan.vicu.core.model.PortfolioHistoryRange
@@ -177,6 +191,61 @@ interface AlpacaService {
     suspend fun deleteWatchlist(watchlistId: String, credentials: AlpacaCredentials)
     suspend fun addWatchlistSymbol(watchlistId: String, symbol: String, credentials: AlpacaCredentials): AlpacaWatchlist
     suspend fun removeWatchlistSymbol(watchlistId: String, symbol: String, credentials: AlpacaCredentials): AlpacaWatchlist
+
+    suspend fun fetchOptionContracts(
+        underlyingSymbol: String,
+        expirationDateGte: String? = null,
+        expirationDateLte: String? = null,
+        limit: Int = 1_000,
+        pageToken: String? = null,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionContractsPage = AlpacaOptionContractsPage()
+
+    suspend fun fetchOptionChain(
+        underlyingSymbol: String,
+        type: AlpacaOptionContractType? = null,
+        expirationDate: String? = null,
+        limit: Int = 250,
+        pageToken: String? = null,
+        feed: AlpacaOptionFeed = AlpacaOptionFeed.INDICATIVE,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionChainPage = AlpacaOptionChainPage()
+
+    suspend fun fetchOptionSnapshots(
+        symbols: List<String>,
+        feed: AlpacaOptionFeed = AlpacaOptionFeed.INDICATIVE,
+        limit: Int = 1_000,
+        pageToken: String? = null,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionSnapshotsPage = AlpacaOptionSnapshotsPage()
+
+    suspend fun fetchOptionBars(
+        symbol: String,
+        range: AssetChartRange,
+        limit: Int = 10_000,
+        pageToken: String? = null,
+        sort: AlpacaSortDirection = AlpacaSortDirection.ASC,
+        startIso: String? = null,
+        endIso: String? = null,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionBarsPage = AlpacaOptionBarsPage()
+
+    suspend fun fetchOptionTrades(
+        symbol: String,
+        range: AssetChartRange,
+        limit: Int = 100,
+        pageToken: String? = null,
+        sort: AlpacaSortDirection = AlpacaSortDirection.DESC,
+        startIso: String? = null,
+        endIso: String? = null,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionTradesPage = AlpacaOptionTradesPage()
+
+    suspend fun fetchLatestOptionTrades(
+        symbols: List<String>,
+        feed: AlpacaOptionFeed = AlpacaOptionFeed.INDICATIVE,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaOptionTrade> = emptyMap()
 }
 
 /**
@@ -664,6 +733,145 @@ class AlpacaClient(
         @SerialName("next_page_token") val nextPageToken: String? = null,
     )
 
+    @Serializable
+    private data class AlpacaOptionContractDto(
+        val id: String? = null,
+        val symbol: String = "",
+        val name: String? = null,
+        val status: String? = null,
+        @SerialName("expiration_date") val expirationDate: String? = null,
+        @SerialName("root_symbol") val rootSymbol: String? = null,
+        @SerialName("underlying_symbol") val underlyingSymbol: String? = null,
+        val type: String? = null,
+        @SerialName("strike_price") val strikePrice: JsonElement? = null,
+        @SerialName("open_interest") val openInterest: JsonElement? = null,
+    ) {
+        fun toDomain(): AlpacaOptionContract? {
+            val cleanSymbol = symbol.trim().uppercase()
+            if (cleanSymbol.isEmpty()) return null
+            val strikeStr = (strikePrice as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val oi = parseJsonBigDecimal(openInterest)?.toLong()
+            return AlpacaOptionContract(
+                contractId = id,
+                symbol = cleanSymbol,
+                name = name,
+                status = status,
+                expirationDate = expirationDate,
+                rootSymbol = rootSymbol?.trim()?.uppercase(),
+                underlyingSymbol = underlyingSymbol?.trim()?.uppercase(),
+                type = type,
+                strikePrice = strikeStr,
+                openInterest = oi,
+            )
+        }
+    }
+
+    @Serializable
+    private data class AlpacaOptionContractsResponseDto(
+        @SerialName("option_contracts") val optionContracts: List<AlpacaOptionContractDto> = emptyList(),
+        val contracts: List<AlpacaOptionContractDto> = emptyList(),
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaOptionTradeDto(
+        val i: JsonElement? = null,
+        val x: String? = null,
+        val p: JsonElement? = null,
+        val s: JsonElement? = null,
+        val t: String? = null,
+    ) {
+        fun toDomain(): AlpacaOptionTrade = AlpacaOptionTrade(
+            tradeId = (i as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
+            exchange = x,
+            price = parseJsonBigDecimal(p),
+            size = parseJsonBigDecimal(s),
+            timestamp = t,
+        )
+    }
+
+    @Serializable
+    private data class AlpacaOptionQuoteDto(
+        val ax: String? = null,
+        val ap: JsonElement? = null,
+        @SerialName("as") val askSize: JsonElement? = null,
+        val bx: String? = null,
+        val bp: JsonElement? = null,
+        val bs: JsonElement? = null,
+        val t: String? = null,
+    ) {
+        fun toDomain(): AlpacaOptionQuote = AlpacaOptionQuote(
+            askExchange = ax,
+            askPrice = parseJsonBigDecimal(ap),
+            askSize = parseJsonBigDecimal(askSize),
+            bidExchange = bx,
+            bidPrice = parseJsonBigDecimal(bp),
+            bidSize = parseJsonBigDecimal(bs),
+            timestamp = t,
+        )
+    }
+
+    @Serializable
+    private data class AlpacaOptionGreeksDto(
+        val delta: JsonElement? = null,
+        val gamma: JsonElement? = null,
+        val rho: JsonElement? = null,
+        val theta: JsonElement? = null,
+        val vega: JsonElement? = null,
+    ) {
+        fun toDomain(): AlpacaOptionGreeks = AlpacaOptionGreeks(
+            delta = parseJsonBigDecimal(delta),
+            gamma = parseJsonBigDecimal(gamma),
+            rho = parseJsonBigDecimal(rho),
+            theta = parseJsonBigDecimal(theta),
+            vega = parseJsonBigDecimal(vega),
+        )
+    }
+
+    @Serializable
+    private data class AlpacaOptionSnapshotPayloadDto(
+        val latestTrade: AlpacaOptionTradeDto? = null,
+        val latestQuote: AlpacaOptionQuoteDto? = null,
+        val greeks: AlpacaOptionGreeksDto? = null,
+        val impliedVolatility: JsonElement? = null,
+        @SerialName("implied_volatility") val impliedVolatilitySnake: JsonElement? = null,
+        @SerialName("open_interest") val openInterest: JsonElement? = null,
+        val volume: JsonElement? = null,
+    ) {
+        fun toDomain(contractSymbol: String): AlpacaOptionSnapshot = AlpacaOptionSnapshot(
+            contractSymbol = contractSymbol.trim().uppercase(),
+            latestTrade = latestTrade?.toDomain(),
+            latestQuote = latestQuote?.toDomain(),
+            greeks = greeks?.toDomain(),
+            impliedVolatility = parseJsonBigDecimal(impliedVolatility ?: impliedVolatilitySnake),
+            openInterest = parseJsonBigDecimal(openInterest)?.toLong(),
+            volume = parseJsonBigDecimal(volume),
+        )
+    }
+
+    @Serializable
+    private data class AlpacaOptionSnapshotsEnvelopeDto(
+        val snapshots: Map<String, AlpacaOptionSnapshotPayloadDto> = emptyMap(),
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaOptionBarsEnvelopeDto(
+        val bars: Map<String, List<AlpacaBarDto>> = emptyMap(),
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaOptionTradesEnvelopeDto(
+        val trades: Map<String, List<AlpacaOptionTradeDto>> = emptyMap(),
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaLatestOptionTradesEnvelopeDto(
+        val trades: Map<String, AlpacaOptionTradeDto> = emptyMap(),
+    )
+
     override suspend fun fetchStockSnapshots(
         symbols: List<String>,
         feed: AlpacaMarketDataFeed,
@@ -967,6 +1175,187 @@ class AlpacaClient(
                     tradeCount = item.tradeCount,
                 )
             }
+    }
+
+    override suspend fun fetchOptionContracts(
+        underlyingSymbol: String,
+        expirationDateGte: String?,
+        expirationDateLte: String?,
+        limit: Int,
+        pageToken: String?,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionContractsPage {
+        val normalized = underlyingSymbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionContractsPage()
+        val params = linkedMapOf(
+            "underlying_symbols" to normalized,
+            "status" to "active",
+            "limit" to limit.coerceIn(1, 10_000).toString(),
+        )
+        expirationDateGte?.trim()?.takeIf { it.isNotEmpty() }?.let { params["expiration_date_gte"] = it }
+        expirationDateLte?.trim()?.takeIf { it.isNotEmpty() }?.let { params["expiration_date_lte"] = it }
+        pageToken?.trim()?.takeIf { it.isNotEmpty() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaOptionContractsResponseDto = getJson(
+            path = VicuApiPaths.AlpacaTrading.OPTION_CONTRACTS,
+            credentials = credentials,
+            queryParams = params,
+        )
+        val raw = envelope.optionContracts.ifEmpty { envelope.contracts }
+        return AlpacaOptionContractsPage(
+            contracts = raw.mapNotNull { it.toDomain() },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchOptionChain(
+        underlyingSymbol: String,
+        type: AlpacaOptionContractType?,
+        expirationDate: String?,
+        limit: Int,
+        pageToken: String?,
+        feed: AlpacaOptionFeed,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionChainPage {
+        val normalized = underlyingSymbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionChainPage()
+        val params = linkedMapOf(
+            "feed" to feed.rawValue,
+            "limit" to limit.coerceIn(1, 1_000).toString(),
+        )
+        type?.let { params["type"] = it.rawValue }
+        expirationDate?.trim()?.takeIf { it.isNotEmpty() }?.let { params["expiration_date"] = it }
+        pageToken?.trim()?.takeIf { it.isNotEmpty() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaOptionSnapshotsEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.optionChain(normalized),
+            credentials = credentials,
+            queryParams = params,
+        )
+        return AlpacaOptionChainPage(
+            snapshots = envelope.snapshots.entries.map { (sym, payload) -> payload.toDomain(sym) },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchOptionSnapshots(
+        symbols: List<String>,
+        feed: AlpacaOptionFeed,
+        limit: Int,
+        pageToken: String?,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionSnapshotsPage {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return AlpacaOptionSnapshotsPage()
+        val params = linkedMapOf(
+            "symbols" to cleaned.joinToString(","),
+            "feed" to feed.rawValue,
+            "limit" to limit.coerceIn(1, 1_000).toString(),
+        )
+        pageToken?.trim()?.takeIf { it.isNotEmpty() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaOptionSnapshotsEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.OPTION_SNAPSHOTS,
+            credentials = credentials,
+            queryParams = params,
+        )
+        return AlpacaOptionSnapshotsPage(
+            snapshots = envelope.snapshots.entries.map { (sym, payload) -> payload.toDomain(sym) },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchOptionBars(
+        symbol: String,
+        range: AssetChartRange,
+        limit: Int,
+        pageToken: String?,
+        sort: AlpacaSortDirection,
+        startIso: String?,
+        endIso: String?,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionBarsPage {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionBarsPage()
+        val (defaultStart, defaultEnd) = OptionHistoricalWindow.startAndEndIso(range)
+        val params = linkedMapOf(
+            "symbols" to normalized,
+            "timeframe" to range.timeframe,
+            "start" to (startIso?.takeIf { it.isNotBlank() } ?: defaultStart),
+            "end" to (endIso?.takeIf { it.isNotBlank() } ?: defaultEnd),
+            "limit" to limit.coerceIn(1, 10_000).toString(),
+            "sort" to sort.rawValue,
+        )
+        pageToken?.trim()?.takeIf { it.isNotEmpty() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaOptionBarsEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.OPTION_BARS,
+            credentials = credentials,
+            queryParams = params,
+        )
+        val rawBars = envelope.bars[normalized]
+            ?: envelope.bars.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+            ?: emptyList()
+        return AlpacaOptionBarsPage(
+            bars = rawBars.map { it.toDomain() },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchOptionTrades(
+        symbol: String,
+        range: AssetChartRange,
+        limit: Int,
+        pageToken: String?,
+        sort: AlpacaSortDirection,
+        startIso: String?,
+        endIso: String?,
+        credentials: AlpacaCredentials,
+    ): AlpacaOptionTradesPage {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionTradesPage()
+        val (defaultStart, defaultEnd) = OptionHistoricalWindow.startAndEndIso(range)
+        val params = linkedMapOf(
+            "symbols" to normalized,
+            "start" to (startIso?.takeIf { it.isNotBlank() } ?: defaultStart),
+            "end" to (endIso?.takeIf { it.isNotBlank() } ?: defaultEnd),
+            "limit" to limit.coerceIn(1, 10_000).toString(),
+            "sort" to sort.rawValue,
+        )
+        pageToken?.trim()?.takeIf { it.isNotEmpty() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaOptionTradesEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.OPTION_TRADES,
+            credentials = credentials,
+            queryParams = params,
+        )
+        val rawTrades = envelope.trades[normalized]
+            ?: envelope.trades.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+            ?: emptyList()
+        return AlpacaOptionTradesPage(
+            trades = rawTrades.map { it.toDomain() },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchLatestOptionTrades(
+        symbols: List<String>,
+        feed: AlpacaOptionFeed,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaOptionTrade> {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return emptyMap()
+        val envelope: AlpacaLatestOptionTradesEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.OPTION_LATEST_TRADES,
+            credentials = credentials,
+            queryParams = mapOf(
+                "symbols" to cleaned.joinToString(","),
+                "feed" to feed.rawValue,
+            ),
+        )
+        return envelope.trades.entries.associate { (sym, dto) ->
+            sym.trim().uppercase() to dto.toDomain()
+        }
     }
 
     override suspend fun fetchMarketOverview(

@@ -34,6 +34,8 @@ data class PortfolioAllocationBreakdown(
     val totalGrossExposure: BigDecimal,
     val cashBalance: BigDecimal,
     val isMarginActive: Boolean,
+    val netEquity: BigDecimal = BigDecimal.ZERO,
+    val currencyCode: String = "USD",
 )
 
 enum class HomePositionSortOrder {
@@ -119,6 +121,8 @@ object PortfolioAllocationCalculator {
             totalGrossExposure = totalGross,
             cashBalance = cash,
             isMarginActive = isMarginActive,
+            netEquity = equity,
+            currencyCode = account?.currency?.takeIf { it.isNotBlank() } ?: "USD",
         )
     }
 

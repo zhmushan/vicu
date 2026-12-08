@@ -1,6 +1,13 @@
 package com.zhmushan.vicu.core.network.vicuserver
 
 import com.zhmushan.vicu.core.model.AlpacaMarketBar
+import com.zhmushan.vicu.core.model.AlpacaOptionChainPage
+import com.zhmushan.vicu.core.model.AlpacaOptionContract
+import com.zhmushan.vicu.core.model.AlpacaOptionContractType
+import com.zhmushan.vicu.core.model.AlpacaOptionContractsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshot
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshotsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionTrade
 import com.zhmushan.vicu.core.model.AlpacaStockQuote
 import com.zhmushan.vicu.core.model.AlpacaStockSnapshot
 import com.zhmushan.vicu.core.model.AlpacaStockTrade
@@ -8,6 +15,7 @@ import com.zhmushan.vicu.core.model.AssetChartRange
 import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketSessionKind
+import com.zhmushan.vicu.core.model.OptionExpiration
 import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
 import com.zhmushan.vicu.core.network.signing.VicuSigningAuthMode
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +134,29 @@ interface VicuMarketService {
         count: Int = 240,
     ): List<AlpacaMarketBar> = emptyList()
     suspend fun getStockSnapshot(symbol: String): AlpacaStockSnapshot? = null
+
+    suspend fun fetchOptionExpirations(symbol: String): List<OptionExpiration> = emptyList()
+
+    suspend fun fetchOptionContracts(
+        symbol: String,
+        expirationDateGte: String? = null,
+        expirationDateLte: String? = null,
+    ): AlpacaOptionContractsPage = AlpacaOptionContractsPage()
+
+    suspend fun fetchOptionChain(
+        symbol: String,
+        type: AlpacaOptionContractType? = null,
+        expirationDate: String? = null,
+        limit: Int = 100,
+        pageToken: String? = null,
+    ): AlpacaOptionChainPage = AlpacaOptionChainPage()
+
+    suspend fun fetchOptionSnapshots(
+        symbols: List<String>,
+        limit: Int = 100,
+    ): AlpacaOptionSnapshotsPage = AlpacaOptionSnapshotsPage()
+
+    suspend fun fetchLatestOptionTrades(symbols: List<String>): Map<String, AlpacaOptionTrade> = emptyMap()
 }
 
 class VicuMarketClient(
@@ -190,6 +221,70 @@ class VicuMarketClient(
     private data class GetCandlesticksResponse(
         val candlesticks: List<CandlestickDto> = emptyList(),
         val bars: List<CandlestickDto> = emptyList(),
+    )
+
+    @Serializable
+    private data class SingleSymbolRequest(val symbol: String)
+
+    @Serializable
+    private data class GetOptionChainExpiriesResponseDto(
+        val expiryDates: List<String> = emptyList(),
+    )
+
+    @Serializable
+    private data class GetOptionChainRequest(
+        val symbol: String,
+        val expiryDate: String,
+        val standardOnly: Boolean = false,
+        val offset: Int = 0,
+        val limit: Int = 100,
+    )
+
+    @Serializable
+    private data class VicuOptionContractDto(
+        val symbol: String = "",
+        val occSymbol: String? = null,
+        val direction: String? = null,
+        val strikePrice: JsonElement? = null,
+    )
+
+    @Serializable
+    private data class GetOptionChainResponseDto(
+        val contracts: List<VicuOptionContractDto> = emptyList(),
+        val nextOffset: Int = 0,
+    )
+
+    @Serializable
+    private data class VicuOptionQuoteDto(
+        val symbol: String = "",
+        val occSymbol: String? = null,
+        val lastDone: JsonElement? = null,
+        val impliedVolatility: JsonElement? = null,
+        val timestamp: String? = null,
+    ) {
+        fun toSnapshot(fallbackSymbol: String? = null): AlpacaOptionSnapshot {
+            val occ = occSymbol?.trim()?.takeIf { it.isNotEmpty() }
+                ?: fallbackSymbol?.trim()?.takeIf { it.isNotEmpty() }
+                ?: symbol.trim().uppercase()
+            val price = VicuProtoJson.decodeProtoBigDecimal(lastDone)?.takeIf { it > BigDecimal.ZERO }
+            val iv = VicuProtoJson.decodeProtoBigDecimal(impliedVolatility)
+            val trade = price?.let {
+                AlpacaOptionTrade(
+                    price = it,
+                    timestamp = timestamp?.takeIf { ts -> ts.isNotBlank() },
+                )
+            }
+            return AlpacaOptionSnapshot(
+                contractSymbol = occ.uppercase(),
+                latestTrade = trade,
+                impliedVolatility = iv,
+            )
+        }
+    }
+
+    @Serializable
+    private data class GetOptionQuotesResponseDto(
+        val quotes: List<VicuOptionQuoteDto> = emptyList(),
     )
 
     override suspend fun getQuotes(symbols: List<String>): Map<String, VicuLiveQuoteUpdate> {
@@ -331,5 +426,139 @@ class VicuMarketClient(
             session = quote.session,
             updatedAtIso = quote.effectiveTimestampIso ?: quote.timestampIso,
         )
+    }
+
+    override suspend fun fetchOptionExpirations(symbol: String): List<OptionExpiration> {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return emptyList()
+        val response: GetOptionChainExpiriesResponseDto = serverClient.post(
+            path = VicuApiPaths.Market.GET_OPTION_CHAIN_EXPIRIES,
+            body = SingleSymbolRequest(normalized),
+            auth = VicuSigningAuthMode.REQUIRED_APP_SESSION,
+        )
+        return response.expiryDates
+            .mapNotNull { OptionExpiration.parseIso(it) }
+            .distinct()
+            .sorted()
+    }
+
+    override suspend fun fetchOptionContracts(
+        symbol: String,
+        expirationDateGte: String?,
+        expirationDateLte: String?,
+    ): AlpacaOptionContractsPage {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionContractsPage()
+        val expirations = fetchOptionExpirations(normalized)
+        val contracts = expirations
+            .filter { exp ->
+                val gteOk = expirationDateGte.isNullOrBlank() || exp.id >= expirationDateGte
+                val lteOk = expirationDateLte.isNullOrBlank() || exp.id <= expirationDateLte
+                gteOk && lteOk
+            }
+            .map { exp ->
+                AlpacaOptionContract(
+                    contractId = "$normalized-${exp.id}",
+                    symbol = normalized,
+                    status = "active",
+                    expirationDate = exp.id,
+                    rootSymbol = normalized,
+                    underlyingSymbol = normalized,
+                )
+            }
+        return AlpacaOptionContractsPage(contracts = contracts, nextPageToken = null)
+    }
+
+    override suspend fun fetchOptionChain(
+        symbol: String,
+        type: AlpacaOptionContractType?,
+        expirationDate: String?,
+        limit: Int,
+        pageToken: String?,
+    ): AlpacaOptionChainPage {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaOptionChainPage()
+
+        val resolvedExpiry = expirationDate?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fetchOptionExpirations(normalized).firstOrNull()?.id
+            ?: return AlpacaOptionChainPage()
+
+        val offset = pageToken?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val chainResponse: GetOptionChainResponseDto = serverClient.post(
+            path = VicuApiPaths.Market.GET_OPTION_CHAIN,
+            body = GetOptionChainRequest(
+                symbol = normalized,
+                expiryDate = resolvedExpiry,
+                standardOnly = false,
+                offset = offset,
+                limit = limit.coerceIn(1, 250),
+            ),
+            auth = VicuSigningAuthMode.REQUIRED_APP_SESSION,
+        )
+
+        val filtered = chainResponse.contracts.filter { contract ->
+            when (type) {
+                null -> true
+                AlpacaOptionContractType.CALL -> contract.direction == "OPTION_DIRECTION_CALL"
+                AlpacaOptionContractType.PUT -> contract.direction == "OPTION_DIRECTION_PUT"
+            }
+        }
+
+        val quoteSymbols = filtered.take(100)
+            .mapNotNull { it.symbol.trim().takeIf { s -> s.isNotEmpty() } ?: it.occSymbol?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .distinct()
+        val quotesBySymbol = mutableMapOf<String, VicuOptionQuoteDto>()
+        if (quoteSymbols.isNotEmpty()) {
+            val quotesResp = runCatching {
+                serverClient.post<GetQuotesRequest, GetOptionQuotesResponseDto>(
+                    path = VicuApiPaths.Market.GET_OPTION_QUOTES,
+                    body = GetQuotesRequest(quoteSymbols),
+                    auth = VicuSigningAuthMode.REQUIRED_APP_SESSION,
+                )
+            }.getOrNull()
+            quotesResp?.quotes.orEmpty().forEach { q ->
+                val occ = q.occSymbol?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+                val sym = q.symbol.trim().takeIf { it.isNotEmpty() }?.uppercase()
+                if (occ != null) quotesBySymbol[occ] = q
+                if (sym != null) quotesBySymbol[sym] = q
+            }
+        }
+
+        val snapshots = filtered.mapNotNull { contract ->
+            val occ = contract.occSymbol?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+                ?: contract.symbol.trim().takeIf { it.isNotEmpty() }?.uppercase()
+                ?: return@mapNotNull null
+            val quote = quotesBySymbol[occ] ?: quotesBySymbol[contract.symbol.trim().uppercase()]
+            quote?.toSnapshot(fallbackSymbol = occ)
+                ?: AlpacaOptionSnapshot(contractSymbol = occ)
+        }
+
+        val nextToken = chainResponse.nextOffset.takeIf { it > 0 }?.toString()
+        return AlpacaOptionChainPage(snapshots = snapshots, nextPageToken = nextToken)
+    }
+
+    override suspend fun fetchOptionSnapshots(
+        symbols: List<String>,
+        limit: Int,
+    ): AlpacaOptionSnapshotsPage {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return AlpacaOptionSnapshotsPage()
+        val batch = cleaned.take(limit.coerceIn(1, 100))
+        val response: GetOptionQuotesResponseDto = serverClient.post(
+            path = VicuApiPaths.Market.GET_OPTION_QUOTES,
+            body = GetQuotesRequest(batch),
+            auth = VicuSigningAuthMode.REQUIRED_APP_SESSION,
+        )
+        return AlpacaOptionSnapshotsPage(
+            snapshots = response.quotes.map { it.toSnapshot() }.filter { it.contractSymbol.isNotEmpty() },
+            nextPageToken = null,
+        )
+    }
+
+    override suspend fun fetchLatestOptionTrades(symbols: List<String>): Map<String, AlpacaOptionTrade> {
+        val page = fetchOptionSnapshots(symbols = symbols, limit = 100)
+        return page.snapshots.mapNotNull { snap ->
+            snap.latestTrade?.let { trade -> snap.contractSymbol to trade }
+        }.toMap()
     }
 }

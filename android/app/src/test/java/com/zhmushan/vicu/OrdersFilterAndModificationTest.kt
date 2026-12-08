@@ -6,12 +6,16 @@ import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaTradeUpdateType
 import com.zhmushan.vicu.core.model.AssetChartRange
+import com.zhmushan.vicu.core.model.FifoPerformanceEngine
 import com.zhmushan.vicu.core.model.OrderDraft
+import com.zhmushan.vicu.core.model.OrderPerformanceSnapshot
+import com.zhmushan.vicu.core.model.OrderPositionIntent
 import com.zhmushan.vicu.core.model.OrderSide
 import com.zhmushan.vicu.core.model.OrderType
 import com.zhmushan.vicu.core.model.TimeInForce
 import com.zhmushan.vicu.feature.asset.assetChartAxisPattern
 import com.zhmushan.vicu.feature.asset.assetChartScrubPattern
+import com.zhmushan.vicu.feature.orders.OrderDisplayFormatters
 import com.zhmushan.vicu.feature.orders.OrderModificationDraft
 import com.zhmushan.vicu.feature.orders.OrderModificationError
 import com.zhmushan.vicu.feature.orders.OrderPerformanceCalculator
@@ -253,5 +257,79 @@ class OrdersFilterAndModificationTest {
             assertTrue(scrubFmt.format(sampleInstant).isNotBlank())
         }
         assertTrue(assetChartScrubPattern(AssetChartRange.ONE_DAY).contains("'ET'"))
+    }
+
+    @Test
+    fun `OrderDisplayFormatters compactTifLabel maps standard abbreviations cleanly`() {
+        assertEquals("GTC", OrderDisplayFormatters.compactTifLabel("gtc"))
+        assertEquals("GTC", OrderDisplayFormatters.compactTifLabel(" GTC "))
+        assertEquals("Day", OrderDisplayFormatters.compactTifLabel("day"))
+        assertEquals("IOC", OrderDisplayFormatters.compactTifLabel("ioc"))
+        assertEquals("FOK", OrderDisplayFormatters.compactTifLabel("fok"))
+        assertEquals("OPG", OrderDisplayFormatters.compactTifLabel("opg"))
+        assertEquals("CLS", OrderDisplayFormatters.compactTifLabel("cls"))
+        assertEquals("—", OrderDisplayFormatters.compactTifLabel(null))
+        assertEquals("—", OrderDisplayFormatters.compactTifLabel("   "))
+    }
+
+    @Test
+    fun `DemoTradingEngine and FifoPerformanceEngine apply 100x multiplier to option fills`() {
+        val occ = "NVDA260515C00150000"
+        val openDraft = OrderDraft(
+            symbol = occ,
+            side = OrderSide.BUY,
+            orderType = OrderType.LIMIT,
+            timeInForce = TimeInForce.DAY,
+            quantityText = "3",
+            limitPriceText = "4.00",
+            positionIntent = OrderPositionIntent.BUY_TO_OPEN,
+        )
+        val openRes = DemoTradingEngine.submitOrder(
+            originalOrderType = OrderType.LIMIT,
+            wireDraft = openDraft,
+            clientOrderId = "opt-open-1",
+            referencePrice = BigDecimal("4.00"),
+            account = DemoPortfolioFixture.account,
+            positions = DemoPortfolioFixture.positions,
+            orders = DemoPortfolioFixture.recentOrders,
+            activities = DemoPortfolioFixture.accountActivities,
+            now = anchorNow,
+        )
+        assertEquals("filled", openRes.order.status)
+        assertEquals("us_option", openRes.order.assetClass)
+        // 3 * $4.00 * 100 = $1,200 deducted from $25,000.00 -> $23,800.00
+        assertEquals("23800.00", openRes.account.optionsBuyingPower)
+        val optPos = openRes.positions.first { it.symbol == occ }
+        assertEquals("1200.00", optPos.marketValue)
+
+        // Close 2 contracts at $5.50 -> Realized P&L = 2 * ($5.50 - $4.00) * 100 = +$300.00
+        val closeDraft = OrderDraft(
+            symbol = occ,
+            side = OrderSide.SELL,
+            orderType = OrderType.LIMIT,
+            timeInForce = TimeInForce.DAY,
+            quantityText = "2",
+            limitPriceText = "5.50",
+            positionIntent = OrderPositionIntent.SELL_TO_CLOSE,
+        )
+        val closeRes = DemoTradingEngine.submitOrder(
+            originalOrderType = OrderType.LIMIT,
+            wireDraft = closeDraft,
+            clientOrderId = "opt-close-1",
+            referencePrice = BigDecimal("5.50"),
+            account = openRes.account,
+            positions = openRes.positions,
+            orders = openRes.orders,
+            activities = openRes.activities,
+            now = anchorNow.plusSeconds(30),
+        )
+        assertEquals("filled", closeRes.order.status)
+        val fifo = FifoPerformanceEngine.resolve(
+            order = closeRes.order,
+            symbolOrders = closeRes.orders.filter { it.symbol == occ },
+            currentPrice = BigDecimal("5.50"),
+            currentPositionQuantity = BigDecimal("1"),
+        ) as OrderPerformanceSnapshot.Realized
+        assertEquals(0, BigDecimal("300").compareTo(fifo.metrics.pnlAmount))
     }
 }

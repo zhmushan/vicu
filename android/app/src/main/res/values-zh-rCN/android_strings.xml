@@ -150,5 +150,52 @@
     <string name="android_more_sign_out_scope_cache">Room WAL 组合缓存</string>
     <string name="android_more_sign_out_scope_action_wipe">立即清除</string>
     <string name="android_more_sign_out_confirm_cta">登出并擦除设备密钥</string>
-    <string name="android_app_version_phase2a">0.5.0-phase2c</string>
+    <string name="android_app_version_phase2a">0.6.0-phase3a</string>
+
+    <!-- Phase 3A: 期权链、详情、下单与 FIFO -->
+    <string name="android_options_all_types">全部</string>
+    <string name="android_options_calls">看涨 Call</string>
+    <string name="android_options_puts">看跌 Put</string>
+    <string name="android_options_strike">行权价</string>
+    <string name="android_options_bid_ask">买一 / 卖一</string>
+    <string name="android_options_last">最新价</string>
+    <string name="android_options_iv">隐含波动率</string>
+    <string name="android_options_oi">持仓量</string>
+    <string name="android_options_volume">成交量</string>
+    <string name="android_options_greeks_title">希腊字母与波动率</string>
+    <string name="android_options_specs_title">合约规格</string>
+    <string name="android_options_recent_trades_title">延迟逐笔成交</string>
+    <string name="android_options_itm">实值</string>
+    <string name="android_options_otm">虚值</string>
+    <string name="android_options_intrinsic">内在价值</string>
+    <string name="android_options_extrinsic">时间价值</string>
+    <string name="android_options_dte_label">剩余天数</string>
+    <string name="android_options_payoff_long_preview">买方</string>
+    <string name="android_options_payoff_short_preview">卖方</string>
+    <string name="android_options_buy_cta">买入</string>
+    <string name="android_options_sell_cta">卖出</string>
+    <string name="android_options_error_load_title">期权链加载失败</string>
+    <string name="android_options_notional_label">名义金额</string>
+    <string name="android_options_review_buy">复核买入</string>
+    <string name="android_options_review_sell">复核卖出</string>
+    <string name="android_options_submit_buy">确认买入下单</string>
+    <string name="android_options_submit_sell">确认卖出下单</string>
+    <string name="android_options_intent_label">持仓意图</string>
+    <string name="android_options_order_summary_title">期权订单概览</string>
+    <string name="android_options_limit_day_hint">期权默认以当日限价单提交</string>
+    <string name="android_orders_fifo_cumulative_realized">已实现盈亏 (FIFO)</string>
+    <string name="android_orders_fifo_partially_realized">部分平仓已实现盈亏</string>
+    <string name="android_orders_fifo_open_remaining">剩余持仓未实现盈亏</string>
+    <string name="android_orders_fifo_price_gap_note">等待最新行情以计算未平仓盈亏。</string>
+    <string name="android_orders_fifo_historical_note">按已加载历史撮合计算（期权按 100 倍合约乘数）。</string>
+
+    <!-- Phase 3A: AI 简报与投研助手 -->
+    <string name="android_ai_pulse_load_error">无法刷新市场脉搏</string>
+    <string name="android_ai_brief_load_error">无法加载主题简报</string>
+    <string name="android_ai_insight_load_error">无法加载个股 AI 速览</string>
+    <string name="android_ai_copilot_send">发送</string>
+    <string name="android_ai_copilot_prompts_title">推荐提问</string>
+    <string name="android_ai_copilot_open_destination">前往 %1$s</string>
+    <string name="android_ai_brief_updated_unknown">已更新</string>
+    <string name="android_ai_sources_open_hint">在浏览器中打开原文</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.zhmushan.vicu
 
+import android.content.res.Resources
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,6 +15,7 @@ import com.zhmushan.vicu.core.model.AlpacaAsset
 import com.zhmushan.vicu.core.model.AlpacaCredentials
 import com.zhmushan.vicu.core.model.AlpacaDateParser
 import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshot
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
 import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
@@ -27,8 +29,11 @@ import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.CloudMarketPulse
 import com.zhmushan.vicu.core.model.CloudMarketTemperature
+import com.zhmushan.vicu.core.model.CloudThemeBrief
+import com.zhmushan.vicu.core.model.FifoPerformanceEngine
 import com.zhmushan.vicu.core.model.HomePositionSortOrder
 import com.zhmushan.vicu.core.model.InvestmentThemeSort
+import com.zhmushan.vicu.core.model.LocalPortfolioIntelligenceEngine
 import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.MarketSearchScope
@@ -37,7 +42,10 @@ import com.zhmushan.vicu.core.model.MarketSessionSnapshot
 import com.zhmushan.vicu.core.model.OrderDraft
 import com.zhmushan.vicu.core.model.OrderSide
 import com.zhmushan.vicu.core.model.OrderType
+import com.zhmushan.vicu.core.model.PortfolioIntelligenceSnapshot
 import com.zhmushan.vicu.core.model.PositionAssetCategory
+import com.zhmushan.vicu.core.model.StockInsightFetch
+import com.zhmushan.vicu.core.model.SymbolFifoSummary
 import com.zhmushan.vicu.core.model.ThemeMemberSort
 import com.zhmushan.vicu.core.model.TradeEnvironment
 import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
@@ -48,11 +56,15 @@ import com.zhmushan.vicu.core.network.auth.AlpacaOAuthCallbackParser
 import com.zhmushan.vicu.core.network.auth.AlpacaOAuthWebResult
 import com.zhmushan.vicu.core.network.broker.AssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.BrokerGateway
+import com.zhmushan.vicu.core.network.broker.DefaultOptionsGateway
+import com.zhmushan.vicu.core.network.broker.MarketIntelligenceRepository
 import com.zhmushan.vicu.core.network.broker.MarketsGateway
+import com.zhmushan.vicu.core.network.broker.OptionsGateway
 import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
 import com.zhmushan.vicu.core.network.broker.WatchlistsGateway
 import com.zhmushan.vicu.core.network.vicuserver.BrokerError
 import com.zhmushan.vicu.core.network.vicuserver.VicuAuthService
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketService
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
 import com.zhmushan.vicu.core.network.vicuserver.VicuSessionCoordinator
 import com.zhmushan.vicu.core.storage.AppPreferencesStore
@@ -67,6 +79,13 @@ import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailDataSource
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailFixture
 import com.zhmushan.vicu.feature.asset.store.LiveAssetDetailDataSource
+import com.zhmushan.vicu.feature.options.AssetOptionsStore
+import com.zhmushan.vicu.feature.options.DemoAssetOptionsDataSource
+import com.zhmushan.vicu.feature.options.DemoOptionDetailDataSource
+import com.zhmushan.vicu.feature.options.LiveAssetOptionsDataSource
+import com.zhmushan.vicu.feature.options.LiveOptionDetailDataSource
+import com.zhmushan.vicu.feature.options.OptionDetailStore
+import com.zhmushan.vicu.feature.options.OptionTradeStore
 import com.zhmushan.vicu.feature.trade.TradeContext
 import com.zhmushan.vicu.feature.trade.TradeDataSource
 import com.zhmushan.vicu.feature.trade.TradeSeedContext
@@ -133,6 +152,8 @@ data class MarketsUiState(
     val overview: MarketOverview? = null,
     val temperature: CloudMarketTemperature? = null,
     val pulse: CloudMarketPulse? = null,
+    val themeBriefsBySlug: Map<String, CloudThemeBrief> = emptyMap(),
+    val stockInsightsBySymbol: Map<String, StockInsightFetch> = emptyMap(),
     val liveQuotesBySymbol: Map<String, VicuLiveQuoteUpdate> = emptyMap(),
     val streamState: VicuMarketStreamState = VicuMarketStreamState.DISCONNECTED,
     val isLoading: Boolean = false,
@@ -202,6 +223,15 @@ class VicuAppViewModel(
     private val realtimeCoordinator: RealtimeEventCoordinator,
     recentSearchPreferences: RecentSearchPreferences,
     watchlistPreferences: WatchlistPreferences,
+    private val optionsGateway: OptionsGateway = DefaultOptionsGateway(
+        alpacaService = alpacaService,
+        marketService = object : VicuMarketService {
+            override suspend fun getQuotes(symbols: List<String>) = emptyMap<String, VicuLiveQuoteUpdate>()
+            override suspend fun getDepth(symbol: String) = throw UnsupportedOperationException()
+            override suspend fun fetchIndexQuotes() = emptyList<MarketIndexQuote>()
+        },
+    ),
+    private val marketIntelligenceRepository: MarketIntelligenceRepository = MarketIntelligenceRepository(marketsGateway),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(createInitialUiState())
@@ -609,7 +639,7 @@ class VicuAppViewModel(
             if (hasVicu) runCatching { marketsGateway.fetchMarketTemperature(14) }.getOrNull() else null
         }
         val pulseDeferred = viewModelScope.async(Dispatchers.IO) {
-            if (hasVicu) runCatching { marketsGateway.fetchMarketPulse() }.getOrNull() else null
+            runCatching { marketIntelligenceRepository.fetchMarketPulse() }.getOrNull()
         }
         val themesJob = viewModelScope.launch {
             themesCoordinator.hydrateAndRefreshCatalog(scopeId, hasVicuSession = hasVicu)
@@ -1308,6 +1338,247 @@ class VicuAppViewModel(
         }
     }
 
+    fun createAssetOptionsStore(
+        symbol: String,
+        displayName: String,
+        underlyingSpot: BigDecimal?,
+        scope: CoroutineScope,
+    ): AssetOptionsStore {
+        val state = _uiState.value
+        val dataSource = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoAssetOptionsDataSource(spotPriceProvider = { underlyingSpot })
+        } else {
+            LiveAssetOptionsDataSource(
+                optionsGateway = optionsGateway,
+                contextProvider = { _uiState.value.activeAccountContext },
+            )
+        }
+        return AssetOptionsStore(
+            underlyingSymbol = symbol,
+            displayName = displayName,
+            initialUnderlyingPrice = underlyingSpot,
+            dataSource = dataSource,
+            scope = scope,
+        )
+    }
+
+    fun createOptionDetailStore(
+        contractSymbol: String,
+        underlyingSpot: BigDecimal?,
+        initialSnapshot: AlpacaOptionSnapshot? = null,
+        scope: CoroutineScope,
+    ): OptionDetailStore {
+        val normalized = contractSymbol.trim().uppercase()
+        val state = _uiState.value
+        val existingPosition = state.portfolio.positions.firstOrNull {
+            it.symbol.equals(normalized, ignoreCase = true)
+        }
+        val dataSource = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoOptionDetailDataSource(spotPriceProvider = { underlyingSpot })
+        } else {
+            LiveOptionDetailDataSource(
+                optionsGateway = optionsGateway,
+                contextProvider = { _uiState.value.activeAccountContext },
+            )
+        }
+        return OptionDetailStore(
+            contractSymbol = normalized,
+            initialUnderlyingPrice = underlyingSpot,
+            initialSnapshot = initialSnapshot,
+            existingPosition = existingPosition,
+            dataSource = dataSource,
+            scope = scope,
+        )
+    }
+
+    fun createOptionTradeStore(
+        contractSymbol: String,
+        initialSide: OrderSide,
+        initialLimitPrice: BigDecimal?,
+        underlyingSpot: BigDecimal?,
+        initialSnapshot: AlpacaOptionSnapshot? = null,
+        resources: Resources,
+        scope: CoroutineScope,
+    ): OptionTradeStore {
+        val normalized = contractSymbol.trim().uppercase()
+        val state = _uiState.value
+        val descriptor = com.zhmushan.vicu.core.model.OptionContractDescriptor.parse(normalized)
+        val existingOptionPosition = state.portfolio.positions.firstOrNull {
+            it.symbol.equals(normalized, ignoreCase = true)
+        }
+        val existingUnderlyingPosition = state.portfolio.positions.firstOrNull {
+            it.symbol.equals(descriptor.underlyingSymbol, ignoreCase = true)
+        }
+        val resolvedSnapshot = initialSnapshot ?: if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoOptionsFixture.snapshotForContract(normalized, underlyingSpot)
+        } else {
+            null
+        }
+        return OptionTradeStore(
+            contractSymbol = normalized,
+            initialSide = initialSide,
+            initialLimitPrice = initialLimitPrice,
+            initialUnderlyingPrice = underlyingSpot,
+            initialSnapshot = resolvedSnapshot,
+            initialAccount = state.portfolio.account,
+            initialOptionPosition = existingOptionPosition,
+            initialUnderlyingPosition = existingUnderlyingPosition,
+            environment = state.environment,
+            isDemoMode = state.isDemoMode || state.activeAccountContext == null,
+            resources = resources,
+            submitHandler = { wireDraft, clientOrderId, referencePrice, confirmedEnv ->
+                submitOrder(
+                    originalOrderType = OrderType.LIMIT,
+                    wireDraft = wireDraft,
+                    clientOrderId = clientOrderId,
+                    referencePrice = referencePrice,
+                    confirmedEnvironment = confirmedEnv,
+                )
+            },
+            scope = scope,
+        )
+    }
+
+    fun loadOrPollStockInsight(symbol: String, forceRefresh: Boolean = false) {
+        val clean = symbol.trim().uppercase()
+        if (clean.isEmpty()) return
+        val state = _uiState.value
+        if (state.isDemoMode || state.activeAccountContext == null) {
+            val spot = DemoAssetDetailFixture.demoSnapshot(clean).effectivePrice
+            val ready = DemoIntelligenceFixture.stockInsight(clean, spot)
+            _uiState.update { cur ->
+                cur.copy(
+                    markets = cur.markets.copy(
+                        stockInsightsBySymbol = cur.markets.stockInsightsBySymbol + (clean to ready),
+                    ),
+                )
+            }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                marketIntelligenceRepository.pollStockInsight(
+                    symbol = clean,
+                    forceInitialRefresh = forceRefresh,
+                    onUpdate = { fetch ->
+                        _uiState.update { cur ->
+                            cur.copy(
+                                markets = cur.markets.copy(
+                                    stockInsightsBySymbol = cur.markets.stockInsightsBySymbol + (clean to fetch),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    suspend fun refreshStockInsightNow(symbol: String): StockInsightFetch {
+        val clean = symbol.trim().uppercase()
+        if (clean.isEmpty()) return StockInsightFetch.Unavailable
+        val state = _uiState.value
+        val fetch = if (state.isDemoMode || state.activeAccountContext == null) {
+            val spot = DemoAssetDetailFixture.demoSnapshot(clean).effectivePrice
+            DemoIntelligenceFixture.stockInsight(clean, spot)
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    marketIntelligenceRepository.fetchStockInsight(clean, forceRefresh = true)
+                }.getOrDefault(StockInsightFetch.Unavailable)
+            }
+        }
+        _uiState.update { cur ->
+            cur.copy(
+                markets = cur.markets.copy(
+                    stockInsightsBySymbol = cur.markets.stockInsightsBySymbol + (clean to fetch),
+                ),
+            )
+        }
+        return fetch
+    }
+
+    fun loadThemeBrief(slug: String) {
+        val clean = slug.trim().lowercase()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            fetchOrRefreshThemeBrief(clean, forceRefresh = false)
+        }
+    }
+
+    suspend fun fetchOrRefreshThemeBrief(slug: String, forceRefresh: Boolean = true): CloudThemeBrief? {
+        val clean = slug.trim().lowercase()
+        if (clean.isEmpty()) return null
+        val state = _uiState.value
+        val theme = themesState.value.catalog.firstOrNull { it.id == clean }
+        val quotePct = (themesState.value.quotesBySlug[clean]?.quote ?: theme?.quote)?.changePercent
+        val brief = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoIntelligenceFixture.themeBrief(
+                slug = clean,
+                title = theme?.title ?: clean,
+                changePercent = quotePct,
+            )
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    marketIntelligenceRepository.fetchThemeBrief(clean, forceRefresh = forceRefresh)
+                }.getOrNull()
+            }
+        }
+        if (brief != null) {
+            _uiState.update { cur ->
+                cur.copy(
+                    markets = cur.markets.copy(
+                        themeBriefsBySlug = cur.markets.themeBriefsBySlug + (clean to brief),
+                    ),
+                )
+            }
+        }
+        return brief
+    }
+
+    suspend fun refreshMarketPulseNow() {
+        val state = _uiState.value
+        val fresh = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoIntelligenceFixture.marketPulse()
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching { marketIntelligenceRepository.fetchMarketPulse(forceRefresh = true) }.getOrNull()
+            }
+        }
+        if (fresh != null) {
+            _uiState.update { cur ->
+                cur.copy(markets = cur.markets.copy(pulse = fresh))
+            }
+        }
+    }
+
+    fun buildPortfolioIntelligenceSnapshot(isChineseLocale: Boolean): PortfolioIntelligenceSnapshot {
+        val p = _uiState.value.portfolio
+        return LocalPortfolioIntelligenceEngine.analyzeSync(
+            account = p.account,
+            positions = p.positions,
+            orders = p.recentOrders,
+            isChineseLocale = isChineseLocale,
+        )
+    }
+
+    fun fifoSummaryForSymbol(symbol: String, currentPrice: BigDecimal?): SymbolFifoSummary {
+        val clean = symbol.trim().uppercase()
+        val p = _uiState.value.portfolio
+        val posQty = p.positions.firstOrNull { it.symbol.equals(clean, ignoreCase = true) }?.let { pos ->
+            val raw = pos.quantityDecimal ?: BigDecimal.ZERO
+            if (pos.side.equals("short", ignoreCase = true) && raw > BigDecimal.ZERO) raw.negate() else raw
+        }
+        val ordersForSym = p.recentOrders.filter { it.symbol.equals(clean, ignoreCase = true) }
+        return FifoPerformanceEngine.summarizeSymbol(
+            symbol = clean,
+            orders = ordersForSym,
+            currentPrice = currentPrice,
+            currentPositionQuantity = posQty,
+        )
+    }
+
     fun createAssetDetailStore(
         symbol: String,
         scope: CoroutineScope,
@@ -1859,6 +2130,8 @@ class VicuAppViewModel(
                 realtimeCoordinator = container.realtimeCoordinator,
                 recentSearchPreferences = container.recentSearchPreferences,
                 watchlistPreferences = container.watchlistPreferences,
+                optionsGateway = container.optionsGateway,
+                marketIntelligenceRepository = container.marketIntelligenceRepository,
             ) as T
         }
     }

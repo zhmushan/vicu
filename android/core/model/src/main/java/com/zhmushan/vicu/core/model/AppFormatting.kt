@@ -223,6 +223,32 @@ object AppFormatting {
         return "$sign${percent(normalized, fractionLength, placeholder)}"
     }
 
+    /**
+     * Formats percentage points (e.g. `2.4443` -> `"2.44%"`) by converting to a fractional ratio first.
+     */
+    fun percentFromPoints(
+        percentPoints: BigDecimal?,
+        fractionLength: Int = 2,
+        placeholder: String = PLACEHOLDER,
+    ): String {
+        percentPoints ?: return placeholder
+        val fraction = percentPoints.divide(HUNDRED, 8, RoundingMode.HALF_UP)
+        return percent(fraction, fractionLength, placeholder)
+    }
+
+    /**
+     * Formats signed percentage points (e.g. `2.4443` -> `"+2.44%"`) by converting to a fractional ratio first.
+     */
+    fun signedPercentFromPoints(
+        percentPoints: BigDecimal?,
+        fractionLength: Int = 2,
+        placeholder: String = PLACEHOLDER,
+    ): String {
+        percentPoints ?: return placeholder
+        val fraction = percentPoints.divide(HUNDRED, 8, RoundingMode.HALF_UP)
+        return signedPercent(fraction, fractionLength, placeholder)
+    }
+
     fun compactNumber(
         value: BigDecimal?,
         fractionLength: Int = 1,

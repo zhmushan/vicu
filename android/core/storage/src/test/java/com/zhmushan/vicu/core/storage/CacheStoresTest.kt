@@ -1,13 +1,24 @@
 package com.zhmushan.vicu.core.storage
 
+import com.zhmushan.vicu.core.model.AlpacaOptionBarsPage
+import com.zhmushan.vicu.core.model.AlpacaOptionChainPage
+import com.zhmushan.vicu.core.model.AlpacaOptionContractType
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshot
 import com.zhmushan.vicu.core.model.AlpacaWatchlist
 import com.zhmushan.vicu.core.model.AlpacaWatchlistAsset
+import com.zhmushan.vicu.core.model.AssetChartRange
 import com.zhmushan.vicu.core.model.CloudMarketTemperature
 import com.zhmushan.vicu.core.model.InvestmentTheme
 import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.ThemeHeat
 import com.zhmushan.vicu.core.storage.cache.InMemoryMarketCacheStore
+import com.zhmushan.vicu.core.storage.cache.InMemoryOptionDataCache
 import com.zhmushan.vicu.core.storage.cache.InMemoryWatchlistCacheStore
+import com.zhmushan.vicu.core.storage.cache.OptionBarsPageCacheKey
+import com.zhmushan.vicu.core.storage.cache.OptionCacheLookup
+import com.zhmushan.vicu.core.storage.cache.OptionChainPageCacheKey
+import com.zhmushan.vicu.core.storage.cache.OptionExpirationCacheKey
+import com.zhmushan.vicu.core.storage.cache.OptionSnapshotCacheKey
 import com.zhmushan.vicu.core.storage.cache.VicuCacheDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,5 +94,56 @@ class CacheStoresTest {
         assertEquals(1, VicuCacheDatabase.MIGRATION_1_2.startVersion)
         assertEquals(2, VicuCacheDatabase.MIGRATION_1_2.endVersion)
         assertTrue(DefaultStorageJson.configuration.ignoreUnknownKeys)
+    }
+
+    @Test
+    fun `option data cache enforces exact TTL expiration nullable hits and scope isolation`() = runTest {
+        var clockMs = 1_700_000_000_000L
+        val cache = InMemoryOptionDataCache(nowEpochMs = { clockMs })
+
+        val chainKey = OptionChainPageCacheKey("scope-1", "NVDA", AlpacaOptionContractType.CALL, "2026-12-18", 250)
+        val snapKey = OptionSnapshotCacheKey("scope-1", "NVDA261218C00140000")
+        val expKey = OptionExpirationCacheKey("scope-1", "NVDA", "2026-04-02", "2029-04-02")
+        val barsKey = OptionBarsPageCacheKey("scope-1", "NVDA261218C00140000", AssetChartRange.ONE_DAY)
+
+        cache.putChainPage(chainKey, AlpacaOptionChainPage(listOf(AlpacaOptionSnapshot("NVDA261218C00140000")), "tok-2"))
+        cache.putSnapshot(snapKey, null) // Explicit nullable hit cached for 15s
+        cache.putExpirations(expKey, listOf("2026-06-19", "2026-12-18"))
+        cache.putBarsPage(barsKey, AlpacaOptionBarsPage(emptyList()))
+
+        assertEquals("tok-2", cache.getChainPage(chainKey)?.nextPageToken)
+        assertTrue(cache.getSnapshot(snapKey) is OptionCacheLookup.Hit)
+        assertNull((cache.getSnapshot(snapKey) as OptionCacheLookup.Hit).value)
+        assertEquals(listOf("2026-06-19", "2026-12-18"), cache.getExpirations(expKey))
+
+        // At +15s: snapshot (15s TTL) expires; chain (20s), bars (45s), expirations (300s) stay valid
+        clockMs += 15_000L
+        assertTrue(cache.getSnapshot(snapKey) is OptionCacheLookup.Miss)
+        assertNotNull(cache.getChainPage(chainKey))
+        assertNotNull(cache.getBarsPage(barsKey))
+        assertNotNull(cache.getExpirations(expKey))
+
+        // At +20s total: chain (20s TTL) expires; bars (45s) & expirations (300s) stay valid
+        clockMs += 5_000L
+        assertNull(cache.getChainPage(chainKey))
+        assertNotNull(cache.getBarsPage(barsKey))
+
+        // At +45s total: bars (45s TTL) expire; expirations (300s) stay valid
+        clockMs += 25_000L
+        assertNull(cache.getBarsPage(barsKey))
+        assertNotNull(cache.getExpirations(expKey))
+
+        // Scope isolation & clearing
+        val otherExpKey = OptionExpirationCacheKey("scope-2", "NVDA", "2026-04-02", "2029-04-02")
+        cache.putExpirations(otherExpKey, listOf("2026-06-19"))
+        cache.clearScope("scope-1")
+        assertNull(cache.getExpirations(expKey))
+        assertNotNull(cache.getExpirations(otherExpKey))
+
+        // otherExpKey was inserted at +45s, so +255s later it is 255s old (< 300s) -> still fresh; +45s more -> expired
+        clockMs += 255_000L
+        assertNotNull(cache.getExpirations(otherExpKey))
+        clockMs += 45_000L
+        assertNull(cache.getExpirations(otherExpKey))
     }
 }

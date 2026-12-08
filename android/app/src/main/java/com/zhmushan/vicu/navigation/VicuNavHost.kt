@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +55,31 @@ import com.zhmushan.vicu.core.designsystem.VicuGlassPillBar
 import com.zhmushan.vicu.core.designsystem.VicuIcons
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
+import com.zhmushan.vicu.core.model.AlpacaOptionSnapshot
 import com.zhmushan.vicu.core.model.BigDecimalMath
+import com.zhmushan.vicu.core.model.LocalMarketIntelligenceEngine
+import com.zhmushan.vicu.core.model.OptionContractDescriptor
 import com.zhmushan.vicu.core.model.OrderSide
+import com.zhmushan.vicu.core.model.PortfolioAIActionDestination
+import com.zhmushan.vicu.core.model.StockInsightFetch
 import com.zhmushan.vicu.feature.asset.AssetDetailScreen
 import com.zhmushan.vicu.feature.home.AccountActivityScreen
 import com.zhmushan.vicu.feature.home.AccountDetailScreen
 import com.zhmushan.vicu.feature.home.PortfolioHomeScreen
+import com.zhmushan.vicu.feature.intelligence.HomeAICopilotSheet
+import com.zhmushan.vicu.feature.intelligence.MarketAICopilotSheet
+import com.zhmushan.vicu.feature.intelligence.MarketPulseDetailScreen
+import com.zhmushan.vicu.feature.intelligence.StockInsightDetailScreen
+import com.zhmushan.vicu.feature.intelligence.ThemeBriefDetailScreen
 import com.zhmushan.vicu.feature.markets.MarketTemperatureDetailScreen
 import com.zhmushan.vicu.feature.markets.MarketsScreen
 import com.zhmushan.vicu.feature.markets.ThemeDetailScreen
 import com.zhmushan.vicu.feature.markets.ThemesDirectoryScreen
 import com.zhmushan.vicu.feature.more.MoreSettingsScreen
 import com.zhmushan.vicu.feature.onboarding.LoginScreen
+import com.zhmushan.vicu.feature.options.AssetOptionsScreen
+import com.zhmushan.vicu.feature.options.OptionDetailScreen
+import com.zhmushan.vicu.feature.options.OptionTradeScreen
 import com.zhmushan.vicu.feature.orders.OrderDetailScreen
 import com.zhmushan.vicu.feature.orders.OrdersScreen
 import com.zhmushan.vicu.feature.search.MarketSearchScreen
@@ -80,18 +95,51 @@ object VicuRoutes {
     const val ACCOUNT_ACTIVITY = "account_activity"
     const val MARKETS = "markets"
     const val MARKET_TEMPERATURE = "markets/temperature"
+    const val MARKET_PULSE = "markets/pulse"
     const val THEMES_DIRECTORY = "themes"
     const val THEME_DETAIL = "themes/{slug}"
+    const val THEME_BRIEF = "themes/{slug}/brief"
     const val SEARCH = "search"
     const val WATCHLISTS = "watchlists"
     const val ASSET_DETAIL = "asset/{symbol}"
+    const val ASSET_OPTIONS = "asset/{symbol}/options?name={name}&spot={spot}"
+    const val STOCK_INSIGHT = "asset/{symbol}/insight"
+    const val OPTION_DETAIL = "option/{contractSymbol}?spot={spot}"
+    const val OPTION_TRADE = "option/{contractSymbol}/trade/{side}?price={price}&spot={spot}"
     const val TRADE_TICKET = "trade/{symbol}/{side}?price={price}"
     const val ORDERS = "orders"
     const val ORDER_DETAIL = "order/{orderId}"
     const val MORE = "more"
 
     fun themeDetailRoute(slug: String): String = "themes/${Uri.encode(slug)}"
+    fun themeBriefRoute(slug: String): String = "themes/${Uri.encode(slug)}/brief"
     fun assetDetailRoute(symbol: String): String = "asset/${Uri.encode(symbol.trim().uppercase())}"
+    fun stockInsightRoute(symbol: String): String = "asset/${Uri.encode(symbol.trim().uppercase())}/insight"
+    fun assetOptionsRoute(symbol: String, name: String? = null, spot: String? = null): String {
+        val base = "asset/${Uri.encode(symbol.trim().uppercase())}/options"
+        val query = buildList {
+            if (!name.isNullOrBlank()) add("name=${Uri.encode(name)}")
+            if (!spot.isNullOrBlank()) add("spot=${Uri.encode(spot)}")
+        }.joinToString("&")
+        return if (query.isEmpty()) base else "$base?$query"
+    }
+    fun optionDetailRoute(contractSymbol: String, spot: String? = null): String {
+        val base = "option/${Uri.encode(contractSymbol.trim().uppercase())}"
+        return if (!spot.isNullOrBlank()) "$base?spot=${Uri.encode(spot)}" else base
+    }
+    fun optionTradeRoute(
+        contractSymbol: String,
+        side: String,
+        price: String? = null,
+        spot: String? = null,
+    ): String {
+        val base = "option/${Uri.encode(contractSymbol.trim().uppercase())}/trade/${Uri.encode(side.lowercase())}"
+        val query = buildList {
+            if (!price.isNullOrBlank()) add("price=${Uri.encode(price)}")
+            if (!spot.isNullOrBlank()) add("spot=${Uri.encode(spot)}")
+        }.joinToString("&")
+        return if (query.isEmpty()) base else "$base?$query"
+    }
     fun tradeTicketRoute(symbol: String, side: String, price: String? = null): String {
         val base = "trade/${Uri.encode(symbol.trim().uppercase())}/${Uri.encode(side.lowercase())}"
         return if (!price.isNullOrBlank()) "$base?price=${Uri.encode(price)}" else base
@@ -133,6 +181,25 @@ fun VicuRootNavHost(
 
     val heldSymbols = remember(uiState.portfolio.positions) {
         uiState.portfolio.positions.mapTo(HashSet()) { it.symbol.uppercase() }
+    }
+    val isChineseLocale = remember(uiState.appLanguage, resources.configuration) {
+        val tag = uiState.appLanguage.languageTag
+            ?: resources.configuration.locales[0]?.toLanguageTag()
+            ?: "en"
+        tag.startsWith("zh", ignoreCase = true)
+    }
+    var showHomeCopilotSheet by remember { mutableStateOf(false) }
+    var showMarketCopilotSheet by remember { mutableStateOf(false) }
+    var marketCopilotFocusedSlug by remember { mutableStateOf<String?>(null) }
+    var cachedOptionSnapshot by remember { mutableStateOf<AlpacaOptionSnapshot?>(null) }
+
+    fun navigateAssetOrOption(rawSymbol: String) {
+        val clean = rawSymbol.trim().uppercase()
+        if (OptionContractDescriptor.isOccSymbol(clean)) {
+            navController.navigate(VicuRoutes.optionDetailRoute(clean))
+        } else {
+            navController.navigate(VicuRoutes.assetDetailRoute(clean))
+        }
     }
 
     val startDestination = if (uiState.isConnectedOrDemo) {
@@ -210,11 +277,10 @@ fun VicuRootNavHost(
                     onOpenOrder = { orderId ->
                         navController.navigate(VicuRoutes.orderDetailRoute(orderId))
                     },
-                    onOpenAssetDetail = { sym ->
-                        navController.navigate(VicuRoutes.assetDetailRoute(sym))
-                    },
+                    onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
                     onSelectCategoryFilter = viewModel::setPositionCategoryFilter,
                     onSelectSortOrder = viewModel::setPositionSortOrder,
+                    onOpenCopilot = { showHomeCopilotSheet = true },
                 )
             }
 
@@ -253,6 +319,12 @@ fun VicuRootNavHost(
                     onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
                     onOpenWatchlists = { navController.navigate(VicuRoutes.WATCHLISTS) },
                     onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
+                    isChineseLocale = isChineseLocale,
+                    onOpenMarketPulse = { navController.navigate(VicuRoutes.MARKET_PULSE) },
+                    onOpenMarketCopilot = {
+                        marketCopilotFocusedSlug = null
+                        showMarketCopilotSheet = true
+                    },
                 )
             }
 
@@ -262,6 +334,38 @@ fun VicuRootNavHost(
                     resources = resources,
                     onBack = { navController.popBackStack() },
                     onRefresh = viewModel::refreshMarketTemperature,
+                )
+            }
+
+            composable(VicuRoutes.MARKET_PULSE) {
+                val pulseSnapshot = remember(
+                    themesState.catalog,
+                    themesState.quotesBySlug,
+                    uiState.markets.indexQuotes,
+                    uiState.markets.pulse,
+                    isChineseLocale,
+                ) {
+                    LocalMarketIntelligenceEngine.buildPulse(
+                        themes = themesState.catalog,
+                        quotesBySlug = themesState.quotesBySlug,
+                        indexQuotes = uiState.markets.indexQuotes,
+                        cloudPulse = uiState.markets.pulse,
+                        isChineseLocale = isChineseLocale,
+                    )
+                }
+                MarketPulseDetailScreen(
+                    pulse = uiState.markets.pulse,
+                    snapshot = pulseSnapshot,
+                    themesBySlug = themesState.catalog.associateBy { it.id },
+                    isChineseLocale = isChineseLocale,
+                    onRefresh = viewModel::refreshMarketPulseNow,
+                    onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
+                    onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
+                    onAskCopilot = {
+                        marketCopilotFocusedSlug = null
+                        showMarketCopilotSheet = true
+                    },
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
 
@@ -293,6 +397,43 @@ fun VicuRootNavHost(
                     onSelectMemberSort = viewModel::setThemeMemberSortOrder,
                     onBack = { navController.popBackStack() },
                     onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
+                    cloudThemeBrief = uiState.markets.themeBriefsBySlug[slug],
+                    isChineseLocale = isChineseLocale,
+                    onLoadThemeBrief = viewModel::loadThemeBrief,
+                    onOpenThemeBrief = { targetSlug -> navController.navigate(VicuRoutes.themeBriefRoute(targetSlug)) },
+                    onOpenMarketCopilot = {
+                        marketCopilotFocusedSlug = slug
+                        showMarketCopilotSheet = true
+                    },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.THEME_BRIEF,
+                arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+            ) { entry ->
+                val slug = Uri.decode(entry.arguments?.getString("slug").orEmpty())
+                val record = themesState.detailsBySlug[slug]
+                val detail = record?.detail
+                val fallbackTheme = themesState.catalog.firstOrNull { it.id == slug }
+                val title = detail?.theme?.title
+                    ?: fallbackTheme?.title
+                    ?: slug
+                val fallbackSnapshot = remember(detail, isChineseLocale) {
+                    detail?.let { LocalMarketIntelligenceEngine.buildThemeBrief(it, isChineseLocale) }
+                }
+                ThemeBriefDetailScreen(
+                    slug = slug,
+                    themeTitle = title,
+                    initialCloudBrief = uiState.markets.themeBriefsBySlug[slug],
+                    fallbackSnapshot = fallbackSnapshot,
+                    isChineseLocale = isChineseLocale,
+                    onRefreshBrief = { targetSlug -> viewModel.fetchOrRefreshThemeBrief(targetSlug, forceRefresh = true) },
+                    onAskCopilot = {
+                        marketCopilotFocusedSlug = slug
+                        showMarketCopilotSheet = true
+                    },
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
 
@@ -360,8 +501,9 @@ fun VicuRootNavHost(
                         isChineseLocale = isChineseLocale,
                     )
                 }
-                LaunchedEffect(store) {
+                LaunchedEffect(store, rawSym, uiState.isDemoMode, uiState.activeAccountContext) {
                     store.loadInitial()
+                    viewModel.loadOrPollStockInsight(rawSym)
                 }
                 LaunchedEffect(store, position) {
                     store.updatePosition(position)
@@ -371,6 +513,19 @@ fun VicuRootNavHost(
                     onDispose {
                         viewModel.unsubscribeAssetDetailStream(rawSym)
                     }
+                }
+                val assetState by store.state.collectAsStateWithLifecycle()
+                val insightFetch = uiState.markets.stockInsightsBySymbol[rawSym] ?: StockInsightFetch.Unavailable
+                val fifoSummary = remember(
+                    rawSym,
+                    uiState.portfolio.recentOrders,
+                    uiState.markets.liveQuotesBySymbol[rawSym]?.effectivePrice,
+                    position?.currentPriceDecimal,
+                ) {
+                    val refPrice = uiState.markets.liveQuotesBySymbol[rawSym]?.effectivePrice
+                        ?: position?.currentPriceDecimal
+                        ?: assetState.snapshot?.effectivePrice
+                    viewModel.fifoSummaryForSymbol(rawSym, refPrice)
                 }
                 AssetDetailScreen(
                     store = store,
@@ -383,6 +538,176 @@ fun VicuRootNavHost(
                         navController.navigate(
                             VicuRoutes.tradeTicketRoute(sym, side, lastPrice?.stripTrailingZeros()?.toPlainString()),
                         )
+                    },
+                    stockInsightFetch = insightFetch,
+                    fifoSummary = fifoSummary,
+                    onOpenOptionsChain = { sym, name, spot ->
+                        navController.navigate(
+                            VicuRoutes.assetOptionsRoute(
+                                symbol = sym,
+                                name = name,
+                                spot = spot?.stripTrailingZeros()?.toPlainString(),
+                            ),
+                        )
+                    },
+                    onOpenStockInsight = { sym ->
+                        navController.navigate(VicuRoutes.stockInsightRoute(sym))
+                    },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.STOCK_INSIGHT,
+                arguments = listOf(navArgument("symbol") { type = NavType.StringType }),
+            ) { entry ->
+                val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
+                val initialFetch = uiState.markets.stockInsightsBySymbol[rawSym] ?: StockInsightFetch.Unavailable
+                StockInsightDetailScreen(
+                    symbol = rawSym,
+                    initialFetch = initialFetch,
+                    isChineseLocale = isChineseLocale,
+                    onRefresh = viewModel::refreshStockInsightNow,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.ASSET_OPTIONS,
+                arguments = listOf(
+                    navArgument("symbol") { type = NavType.StringType },
+                    navArgument("name") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("spot") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
+                val displayName = entry.arguments?.getString("name")?.let(Uri::decode) ?: rawSym
+                val spotPrice = entry.arguments?.getString("spot")?.let(Uri::decode)?.let { BigDecimalMath.parseFinite(it) }
+                    ?: uiState.markets.liveQuotesBySymbol[rawSym]?.effectivePrice
+                val optionsScope = rememberCoroutineScope()
+                val optionsStore = remember(rawSym, uiState.isDemoMode, uiState.activeAccountContext) {
+                    viewModel.createAssetOptionsStore(
+                        symbol = rawSym,
+                        displayName = displayName,
+                        underlyingSpot = spotPrice,
+                        scope = optionsScope,
+                    )
+                }
+                AssetOptionsScreen(
+                    store = optionsStore,
+                    hasFloatingBottomBar = false,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSelectContract = { row ->
+                        cachedOptionSnapshot = row.snapshot
+                        navController.navigate(
+                            VicuRoutes.optionDetailRoute(
+                                contractSymbol = row.snapshot.contractSymbol,
+                                spot = spotPrice?.stripTrailingZeros()?.toPlainString(),
+                            ),
+                        )
+                    },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.OPTION_DETAIL,
+                arguments = listOf(
+                    navArgument("contractSymbol") { type = NavType.StringType },
+                    navArgument("spot") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val contractSym = Uri.decode(entry.arguments?.getString("contractSymbol").orEmpty()).uppercase()
+                val desc = remember(contractSym) { OptionContractDescriptor.parse(contractSym) }
+                val spotPrice = entry.arguments?.getString("spot")?.let(Uri::decode)?.let { BigDecimalMath.parseFinite(it) }
+                    ?: uiState.markets.liveQuotesBySymbol[desc.underlyingSymbol]?.effectivePrice
+                    ?: uiState.portfolio.positions.firstOrNull {
+                        it.symbol.equals(desc.underlyingSymbol, ignoreCase = true)
+                    }?.currentPriceDecimal
+                val detailScope = rememberCoroutineScope()
+                val initialSnap = cachedOptionSnapshot?.takeIf { it.contractSymbol.equals(contractSym, ignoreCase = true) }
+                val detailStore = remember(contractSym, uiState.isDemoMode, uiState.activeAccountContext) {
+                    viewModel.createOptionDetailStore(
+                        contractSymbol = contractSym,
+                        underlyingSpot = spotPrice,
+                        initialSnapshot = initialSnap,
+                        scope = detailScope,
+                    )
+                }
+                OptionDetailScreen(
+                    store = detailStore,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenTrade = { occ, side, limitPrice, snap ->
+                        cachedOptionSnapshot = snap
+                        navController.navigate(
+                            VicuRoutes.optionTradeRoute(
+                                contractSymbol = occ,
+                                side = side.rawValue,
+                                price = limitPrice?.stripTrailingZeros()?.toPlainString(),
+                                spot = spotPrice?.stripTrailingZeros()?.toPlainString(),
+                            ),
+                        )
+                    },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.OPTION_TRADE,
+                arguments = listOf(
+                    navArgument("contractSymbol") { type = NavType.StringType },
+                    navArgument("side") { type = NavType.StringType },
+                    navArgument("price") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("spot") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val contractSym = Uri.decode(entry.arguments?.getString("contractSymbol").orEmpty()).uppercase()
+                val rawSide = Uri.decode(entry.arguments?.getString("side").orEmpty()).lowercase()
+                val initialSide = if (rawSide.equals("sell", ignoreCase = true)) OrderSide.SELL else OrderSide.BUY
+                val seedPrice = entry.arguments?.getString("price")?.let(Uri::decode)?.let { BigDecimalMath.parseFinite(it) }
+                val spotPrice = entry.arguments?.getString("spot")?.let(Uri::decode)?.let { BigDecimalMath.parseFinite(it) }
+                val tradeScope = rememberCoroutineScope()
+                val initialSnap = cachedOptionSnapshot?.takeIf { it.contractSymbol.equals(contractSym, ignoreCase = true) }
+                val tradeStore = remember(
+                    contractSym,
+                    initialSide,
+                    uiState.isDemoMode,
+                    uiState.activeAccountContext,
+                ) {
+                    viewModel.createOptionTradeStore(
+                        contractSymbol = contractSym,
+                        initialSide = initialSide,
+                        initialLimitPrice = seedPrice,
+                        underlyingSpot = spotPrice,
+                        initialSnapshot = initialSnap,
+                        resources = resources,
+                        scope = tradeScope,
+                    )
+                }
+                OptionTradeScreen(
+                    store = tradeStore,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOrderSubmitted = { orderId ->
+                        navController.navigate(VicuRoutes.orderDetailRoute(orderId)) {
+                            popUpTo(VicuRoutes.OPTION_TRADE) { inclusive = true }
+                        }
                     },
                 )
             }
@@ -471,10 +796,9 @@ fun VicuRootNavHost(
                     onOpenOrderDetail = { nextOrderId ->
                         navController.navigate(VicuRoutes.orderDetailRoute(nextOrderId))
                     },
-                    onOpenAssetDetail = { sym ->
-                        navController.navigate(VicuRoutes.assetDetailRoute(sym))
-                    },
+                    onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
                     onBack = { navController.popBackStack() },
+                    positions = uiState.portfolio.positions,
                 )
             }
 
@@ -545,6 +869,75 @@ fun VicuRootNavHost(
                     }
                 }
             }
+        }
+
+        if (showHomeCopilotSheet) {
+            val snapshot = remember(
+                uiState.portfolio.account,
+                uiState.portfolio.positions,
+                uiState.portfolio.recentOrders,
+                isChineseLocale,
+            ) {
+                viewModel.buildPortfolioIntelligenceSnapshot(isChineseLocale)
+            }
+            HomeAICopilotSheet(
+                account = uiState.portfolio.account,
+                positions = uiState.portfolio.positions,
+                orders = uiState.portfolio.recentOrders,
+                snapshot = snapshot,
+                isChineseLocale = isChineseLocale,
+                onNavigateDestination = { dest ->
+                    when (dest) {
+                        is PortfolioAIActionDestination.Position -> navigateAssetOrOption(dest.symbol)
+                        is PortfolioAIActionDestination.Asset -> navigateAssetOrOption(dest.symbol)
+                        is PortfolioAIActionDestination.Trade -> navController.navigate(
+                            VicuRoutes.tradeTicketRoute(dest.symbol, dest.side.rawValue),
+                        )
+                        is PortfolioAIActionDestination.CloseOption -> navController.navigate(
+                            VicuRoutes.optionTradeRoute(dest.symbol, dest.intent.side.rawValue),
+                        )
+                        PortfolioAIActionDestination.Account -> navController.navigate(VicuRoutes.ACCOUNT_DETAIL)
+                        PortfolioAIActionDestination.Orders -> navController.navigate(VicuRoutes.ORDERS)
+                        PortfolioAIActionDestination.Positions,
+                        is PortfolioAIActionDestination.Copilot -> Unit
+                    }
+                },
+                onDismiss = { showHomeCopilotSheet = false },
+            )
+        }
+
+        if (showMarketCopilotSheet) {
+            val pulseSnapshot = remember(
+                themesState.catalog,
+                themesState.quotesBySlug,
+                uiState.markets.indexQuotes,
+                uiState.markets.pulse,
+                isChineseLocale,
+            ) {
+                LocalMarketIntelligenceEngine.buildPulse(
+                    themes = themesState.catalog,
+                    quotesBySlug = themesState.quotesBySlug,
+                    indexQuotes = uiState.markets.indexQuotes,
+                    cloudPulse = uiState.markets.pulse,
+                    isChineseLocale = isChineseLocale,
+                )
+            }
+            val focusedTheme = marketCopilotFocusedSlug?.let { themesState.detailsBySlug[it]?.detail }
+            MarketAICopilotSheet(
+                pulseSnapshot = pulseSnapshot,
+                themes = themesState.catalog,
+                quotesBySlug = themesState.quotesBySlug,
+                indexQuotes = uiState.markets.indexQuotes,
+                positions = uiState.portfolio.positions,
+                detailsBySlug = themesState.detailsBySlug,
+                initialBriefsBySlug = uiState.markets.themeBriefsBySlug,
+                focusedTheme = focusedTheme,
+                isChineseLocale = isChineseLocale,
+                onFetchThemeBrief = { slug -> viewModel.fetchOrRefreshThemeBrief(slug, forceRefresh = false) },
+                onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
+                onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
+                onDismiss = { showMarketCopilotSheet = false },
+            )
         }
     }
 }

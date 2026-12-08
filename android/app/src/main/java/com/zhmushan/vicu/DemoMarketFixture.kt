@@ -153,17 +153,7 @@ object DemoMarketFixture {
         ),
     )
 
-    val marketPulse: CloudMarketPulse = CloudMarketPulse(
-        headline = "Semiconductors & Cloud AI Extend Rotation Ahead of Payrolls",
-        summary = "Large-cap growth benchmarks are leading today's advance as NVDA, AVGO, and MSFT absorb institutional bids.",
-        sessionLabel = "Regular Session",
-        asOfIso = "2026-04-02T14:40:00Z",
-        keyTakeaways = listOf(
-            "QQQ +1.42% leads SPY +0.95% on semiconductor capex commentary.",
-            "Breadth improved with 62% of tracked theme constituents positive.",
-        ),
-        providerName = "Vicu Intelligence",
-    )
+    val marketPulse: CloudMarketPulse = DemoIntelligenceFixture.marketPulse()
 
     val themes: List<InvestmentTheme> = listOf(
         InvestmentTheme(

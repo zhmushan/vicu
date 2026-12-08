@@ -48,10 +48,13 @@ import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.model.AppFormatting
 import com.zhmushan.vicu.core.model.BigDecimalMath
+import com.zhmushan.vicu.core.model.CloudThemeBrief
+import com.zhmushan.vicu.core.model.LocalMarketIntelligenceEngine
 import com.zhmushan.vicu.core.model.ThemeHeat
 import com.zhmushan.vicu.core.model.ThemeMember
 import com.zhmushan.vicu.core.model.ThemeMemberSort
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
+import com.zhmushan.vicu.feature.intelligence.AIThemeBriefCard
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -68,6 +71,11 @@ fun ThemeDetailScreen(
     onSelectMemberSort: (ThemeMemberSort) -> Unit,
     onBack: () -> Unit,
     onOpenAssetDetail: (String) -> Unit,
+    cloudThemeBrief: CloudThemeBrief? = null,
+    isChineseLocale: Boolean = false,
+    onLoadThemeBrief: (String) -> Unit = {},
+    onOpenThemeBrief: (String) -> Unit = {},
+    onOpenMarketCopilot: () -> Unit = {},
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -75,6 +83,7 @@ fun ThemeDetailScreen(
 
     LaunchedEffect(slug) {
         onOpenDetail(slug)
+        onLoadThemeBrief(slug)
     }
     DisposableEffect(slug) {
         onDispose { onCloseDetail(slug) }
@@ -204,33 +213,16 @@ fun ThemeDetailScreen(
             }
 
             item {
-                VicuCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = VicuIcons.State.Sparkles,
-                            contentDescription = null,
-                            tint = colors.brandText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = resources.getString(R.string.markets_theme_brief_title),
-                            style = typography.sectionHeader,
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        VicuStatusBadge(text = "Phase 3A", tint = colors.textSecondary)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = resources.getString(R.string.android_markets_theme_brief_phase3a_hint),
-                        style = typography.rowMeta,
-                        color = colors.textSecondary,
-                    )
+                val fallbackSnapshot = remember(detail, isChineseLocale) {
+                    detail?.let { LocalMarketIntelligenceEngine.buildThemeBrief(it, isChineseLocale) }
                 }
+                AIThemeBriefCard(
+                    cloudBrief = cloudThemeBrief,
+                    fallbackSnapshot = fallbackSnapshot,
+                    isChineseLocale = isChineseLocale,
+                    resources = resources,
+                    onOpenDetail = { onOpenThemeBrief(slug) },
+                )
             }
 
             when {

@@ -29,6 +29,9 @@ object DemoPortfolioFixture {
         multiplier = "2",
         shortingEnabled = true,
         patternDayTrader = false,
+        optionsApprovedLevel = 2,
+        optionsTradingLevel = 2,
+        optionsBuyingPower = "25000.00",
     )
 
     val positions: List<AlpacaPosition> = listOf(

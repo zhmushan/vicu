@@ -6,6 +6,7 @@ import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.CloudMarketPulse
 import com.zhmushan.vicu.core.model.CloudMarketTemperature
+import com.zhmushan.vicu.core.model.CloudThemeBrief
 import com.zhmushan.vicu.core.model.CompanyBrief
 import com.zhmushan.vicu.core.model.CompanySearchHit
 import com.zhmushan.vicu.core.model.CompanySearchScope
@@ -16,6 +17,7 @@ import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketMostActiveSort
 import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.SearchableAssetRecord
+import com.zhmushan.vicu.core.model.StockInsightFetch
 import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
 import com.zhmushan.vicu.core.network.alpaca.AlpacaService
 import com.zhmushan.vicu.core.network.vicuserver.VicuCompanyService
@@ -46,6 +48,8 @@ interface MarketsGateway {
     suspend fun fetchQuotes(symbols: List<String>): Map<String, VicuLiveQuoteUpdate>
     suspend fun fetchMarketTemperature(historyDays: Int = 14): CloudMarketTemperature
     suspend fun fetchMarketPulse(): CloudMarketPulse
+    suspend fun fetchThemeBrief(slug: String): CloudThemeBrief? = null
+    suspend fun fetchStockInsight(symbol: String): StockInsightFetch = StockInsightFetch.Unavailable
     suspend fun fetchThemes(): Pair<List<InvestmentTheme>, Long>
     suspend fun fetchThemeDetail(slug: String): Pair<InvestmentThemeDetail, Long>
     suspend fun searchCompanies(
@@ -130,6 +134,18 @@ class DefaultMarketsGateway(
 
     override suspend fun fetchMarketPulse(): CloudMarketPulse =
         intelligenceService.getMarketPulse()
+
+    override suspend fun fetchThemeBrief(slug: String): CloudThemeBrief? {
+        val normalized = slug.trim().lowercase()
+        if (normalized.isEmpty()) return null
+        return intelligenceService.getThemeBrief(normalized)
+    }
+
+    override suspend fun fetchStockInsight(symbol: String): StockInsightFetch {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return StockInsightFetch.Unavailable
+        return intelligenceService.getStockInsight(normalized)
+    }
 
     override suspend fun fetchThemes(): Pair<List<InvestmentTheme>, Long> =
         themeService.listThemes()

@@ -58,12 +58,22 @@ object BigDecimalMath {
     fun ratio(numerator: BigDecimal, denominator: BigDecimal): BigDecimal? =
         safeDivide(numerator, denominator, scale = 8, roundingMode = RoundingMode.HALF_UP)
 
-    fun percentChange(current: BigDecimal, previousClose: BigDecimal): BigDecimal? {
-        if (previousClose.compareTo(BigDecimal.ZERO) == 0) return null
-        val diff = current.subtract(previousClose)
-        return safeDivide(diff, previousClose, scale = 8, roundingMode = RoundingMode.HALF_UP)
-            ?.multiply(ONE_HUNDRED)
+    /**
+     * Returns the signed fractional change `(current - baseline) / baseline` (e.g. `0.02444285` for `+2.44%`),
+     * matching the fractional-ratio input expected by [AppFormatting.percent] and [AppFormatting.signedPercent].
+     */
+    fun fractionalChange(current: BigDecimal, baseline: BigDecimal): BigDecimal? {
+        if (baseline.compareTo(BigDecimal.ZERO) == 0) return null
+        val diff = current.subtract(baseline)
+        return safeDivide(diff, baseline, scale = 8, roundingMode = RoundingMode.HALF_UP)
     }
+
+    /**
+     * Returns the change in percentage points `(current - previousClose) / previousClose * 100`
+     * (e.g. `2.44428500` for `+2.44%`), matching API models like `changePercent`.
+     */
+    fun percentChange(current: BigDecimal, previousClose: BigDecimal): BigDecimal? =
+        fractionalChange(current, previousClose)?.multiply(ONE_HUNDRED)
 
     /**
      * Formats numeric market-temperature component figures without ever emitting "-0.0".

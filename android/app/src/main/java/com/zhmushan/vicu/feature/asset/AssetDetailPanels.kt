@@ -43,6 +43,7 @@ import com.zhmushan.vicu.core.model.AppFormatting
 import com.zhmushan.vicu.core.model.AssetNewsHtmlDecoder
 import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.CompanyBrief
+import com.zhmushan.vicu.core.model.SymbolFifoSummary
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -55,6 +56,7 @@ fun AssetPositionSummaryCard(
     position: AlpacaPosition,
     resources: Resources,
     modifier: Modifier = Modifier,
+    fifoSummary: SymbolFifoSummary? = null,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -63,7 +65,7 @@ fun AssetPositionSummaryCard(
     val marketVal = AppFormatting.money(position.marketValueDecimal)
     val avgEntry = AppFormatting.money(position.averageEntryPriceDecimal)
     val unrealizedPl = position.unrealizedPlDecimal
-    val unrealizedPct = position.unrealizedPlpcDecimal?.multiply(BigDecimal("100"))
+    val unrealizedPct = position.unrealizedPlpcDecimal
     val isPlPositive = (unrealizedPl ?: BigDecimal.ZERO) >= BigDecimal.ZERO
     val plColor = if (isPlPositive) colors.positive else colors.negative
     val plText = if (unrealizedPl != null) {
@@ -123,6 +125,20 @@ fun AssetPositionSummaryCard(
                 label = resources.getString(R.string.position_detail_intraday_pl),
                 value = AppFormatting.signedMoney(intradayPl),
                 valueColor = intradayColor,
+                isMonospaced = true,
+            )
+        }
+        if (fifoSummary != null && fifoSummary.hasRealizedHistory) {
+            val realizedTint = when {
+                fifoSummary.totalRealizedPnl > BigDecimal.ZERO -> colors.positive
+                fifoSummary.totalRealizedPnl < BigDecimal.ZERO -> colors.negative
+                else -> colors.textPrimary
+            }
+            VicuCardDivider()
+            VicuMetricRow(
+                label = resources.getString(R.string.android_orders_fifo_cumulative_realized),
+                value = AppFormatting.signedMoney(fifoSummary.totalRealizedPnl),
+                valueColor = realizedTint,
                 isMonospaced = true,
             )
         }
@@ -254,6 +270,7 @@ fun AssetAboutAndCapabilitiesCard(
     companyBrief: CompanyBrief?,
     resources: Resources,
     modifier: Modifier = Modifier,
+    onOpenOptionsChain: (() -> Unit)? = null,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -346,6 +363,29 @@ fun AssetAboutAndCapabilitiesCard(
             CapabilityBadge(resources.getString(R.string.asset_detail_capabilities_margin), asset?.marginable == true)
             CapabilityBadge(resources.getString(R.string.asset_detail_capabilities_shortable), asset?.shortable == true)
             CapabilityBadge(resources.getString(R.string.asset_detail_capabilities_extended_hours), asset?.tradable != false)
+            if (onOpenOptionsChain != null && asset?.assetClass?.contains("option", ignoreCase = true) != true) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.brand.copy(alpha = 0.14f))
+                        .clickable(role = Role.Button, onClick = onOpenOptionsChain)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = resources.getString(R.string.asset_detail_capabilities_options),
+                        style = typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.brandText,
+                    )
+                    Icon(
+                        imageVector = VicuIcons.Action.ChevronRight,
+                        contentDescription = resources.getString(R.string.asset_detail_capabilities_opens_options_hint),
+                        tint = colors.brandText,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import com.zhmushan.vicu.core.model.AlpacaStockQuote
 import com.zhmushan.vicu.core.model.AlpacaStockQuotesPage
 import com.zhmushan.vicu.core.model.AlpacaStockSnapshot
 import com.zhmushan.vicu.core.model.AlpacaStockTrade
+import com.zhmushan.vicu.core.model.AppFormatting
 import com.zhmushan.vicu.core.model.AssetChartRange
 import com.zhmushan.vicu.core.model.AssetLevelOneBookModel
 import com.zhmushan.vicu.core.model.AssetRealtimeEvent
@@ -268,4 +269,56 @@ class AssetDetailStoreTest {
     private fun AssetDetailRealtimeBatch.acceptChartKindChartTogglePreservesSelectionBehavior(): Boolean =
         !shouldAcceptSnapshotTrade("2026-04-02T14:00:00Z") &&
             shouldAcceptSnapshotTrade("2026-04-02T14:06:00Z")
+
+    @Test
+    fun heroMetricsAndScrubFormatPercentageAsTrueFractionNot100x() {
+        val prevClose = BigDecimal("139.10")
+        val positiveSnap = AlpacaStockSnapshot(
+            symbol = "NVDA",
+            latestTrade = AlpacaStockTrade("2026-04-02T16:45:00Z", BigDecimal("142.50")),
+            prevDailyBar = AlpacaMarketBar("2026-04-01T20:00:00Z", close = prevClose),
+        )
+        val uiState = com.zhmushan.vicu.feature.asset.store.AssetDetailUiState(
+            symbol = "NVDA",
+            snapshot = positiveSnap,
+            livePrice = BigDecimal("142.50"),
+            previousClose = prevClose,
+        )
+        val liveHero = uiState.heroMetrics(null)
+        assertTrue(liveHero.isPositive)
+        assertEquals("(+2.44%)", "(${AppFormatting.signedPercent(liveHero.deltaPercent)})")
+
+        // Scrubbing down below previous close -> negative percentage
+        val dropPoint = com.zhmushan.vicu.core.charts.FinancialChartPoint(
+            epochMillis = 1_775_141_100_000L,
+            x = 0.0,
+            open = 135.0,
+            high = 135.5,
+            low = 134.5,
+            close = 135.0,
+            volume = 100.0,
+        )
+        val negativeHero = uiState.heroMetrics(
+            FinancialChartSelection(dropPoint, 0, listOf(dropPoint.epochMillis)),
+        )
+        assertFalse(negativeHero.isPositive)
+        assertEquals("(-2.95%)", "(${AppFormatting.signedPercent(negativeHero.deltaPercent)})")
+
+        // Snapshot-only fallback (when livePrice & bars are absent) also converts percentage points to fraction
+        val snapshotFallbackState = com.zhmushan.vicu.feature.asset.store.AssetDetailUiState(
+            symbol = "NVDA",
+            snapshot = AlpacaStockSnapshot(
+                symbol = "NVDA",
+                latestTrade = AlpacaStockTrade("2026-04-02T16:45:00Z", BigDecimal("142.50")),
+                prevDailyBar = AlpacaMarketBar("2026-04-01T20:00:00Z", close = prevClose),
+            ),
+            livePrice = null,
+            previousClose = null,
+        )
+        val fallbackHero = snapshotFallbackState.heroMetrics(null)
+        assertEquals("(+2.44%)", "(${AppFormatting.signedPercent(fallbackHero.deltaPercent)})")
+
+        // Position unrealizedPlpcDecimal (e.g. 0.1274) also formats as +12.74% (not +1274.00%)
+        assertEquals("+12.74%", AppFormatting.signedPercent(DemoPortfolioFixture.positions.first().unrealizedPlpcDecimal))
+    }
 }

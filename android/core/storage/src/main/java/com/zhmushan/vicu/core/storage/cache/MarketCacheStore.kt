@@ -19,14 +19,17 @@ class VicuCacheStores private constructor(
     val portfolio: PortfolioCacheStore,
     val market: MarketCacheStore,
     val watchlists: WatchlistCacheStore,
+    val options: OptionDataCacheStore,
 ) {
     companion object {
         fun create(context: Context): VicuCacheStores {
             val db = VicuCacheDatabase.create(context)
+            val portfolioStore = RoomPortfolioCacheStore(db.portfolioCacheDao())
             return VicuCacheStores(
-                portfolio = RoomPortfolioCacheStore(db.portfolioCacheDao()),
+                portfolio = portfolioStore,
                 market = RoomMarketCacheStore(db.marketAndWatchlistDao()),
                 watchlists = RoomWatchlistCacheStore(db.marketAndWatchlistDao()),
+                options = HybridOptionDataCache(portfolioStore),
             )
         }
     }

@@ -88,6 +88,7 @@ fun PortfolioHomeScreen(
     onOpenAssetDetail: (String) -> Unit,
     onSelectCategoryFilter: (PositionAssetCategory?) -> Unit,
     onSelectSortOrder: (HomePositionSortOrder) -> Unit,
+    onOpenCopilot: () -> Unit = {},
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -131,7 +132,9 @@ fun PortfolioHomeScreen(
                         environment = uiState.environment,
                         isDemoMode = uiState.isDemoMode,
                         isConnected = uiState.activeAccountContext != null,
+                        showCopilotButton = uiState.isConnectedOrDemo,
                         resources = resources,
+                        onOpenCopilot = onOpenCopilot,
                         onRefresh = onRefresh,
                     )
                 }
@@ -303,7 +306,9 @@ private fun HomeHeaderBar(
     environment: TradeEnvironment,
     isDemoMode: Boolean,
     isConnected: Boolean,
+    showCopilotButton: Boolean,
     resources: Resources,
+    onOpenCopilot: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val colors = VicuTheme.colors
@@ -339,6 +344,22 @@ private fun HomeHeaderBar(
                 showDot = true,
             )
             Spacer(modifier = Modifier.width(8.dp))
+        }
+        if (showCopilotButton) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onOpenCopilot),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = VicuIcons.State.Sparkles,
+                    contentDescription = resources.getString(R.string.home_ai_copilot_title),
+                    tint = colors.brandText,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
         Box(
             modifier = Modifier

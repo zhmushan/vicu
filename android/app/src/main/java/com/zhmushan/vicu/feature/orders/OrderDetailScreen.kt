@@ -59,10 +59,14 @@ import com.zhmushan.vicu.core.designsystem.VicuSectionHeader
 import com.zhmushan.vicu.core.designsystem.VicuStatusBadge
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.model.AlpacaOrder
+import com.zhmushan.vicu.core.model.AlpacaPosition
 import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.AppFormatting
+import com.zhmushan.vicu.core.model.FifoPerformanceEngine
 import com.zhmushan.vicu.core.model.NumberParser
 import com.zhmushan.vicu.core.model.NumberText
+import com.zhmushan.vicu.core.model.OptionContractDescriptor
+import com.zhmushan.vicu.core.model.OrderPerformanceSnapshot
 import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailFixture
 import kotlinx.coroutines.delay
@@ -88,6 +92,7 @@ fun OrderDetailScreen(
     onOpenOrderDetail: (String) -> Unit,
     onOpenAssetDetail: (String) -> Unit,
     onBack: () -> Unit,
+    positions: List<AlpacaPosition> = emptyList(),
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -233,8 +238,23 @@ fun OrderDetailScreen(
                 val sideTint = if (isBuy) colors.positive else colors.negative
                 val statusLabel = OrderDisplayFormatters.statusLabel(order.status, resources)
                 val statusTint = OrderDisplayFormatters.statusTint(order.status, colors)
-                val fifoPerformance = remember(order, symbolHistory) {
-                    OrderPerformanceCalculator.evaluateOrderPnl(order, symbolHistory)
+                val matchedPosition = positions.firstOrNull {
+                    it.symbol.equals(order.symbol, ignoreCase = true)
+                }
+                val livePrice = liveQuotesBySymbol[order.symbol.uppercase()]?.effectivePrice
+                    ?: matchedPosition?.currentPriceDecimal
+                val currentPositionQty = matchedPosition?.let { pos ->
+                    val raw = pos.quantityDecimal ?: BigDecimal.ZERO
+                    if (pos.side.equals("short", ignoreCase = true) && raw > BigDecimal.ZERO) raw.negate() else raw
+                }
+                val isOptionOrder = FifoPerformanceEngine.isOptionOrder(order)
+                val fifoSnapshot = remember(order, symbolHistory, livePrice, currentPositionQty) {
+                    FifoPerformanceEngine.resolve(
+                        order = order,
+                        symbolOrders = symbolHistory,
+                        currentPrice = livePrice,
+                        currentPositionQuantity = currentPositionQty,
+                    )
                 }
 
                 Column(
@@ -308,57 +328,171 @@ fun OrderDetailScreen(
                         }
                     }
 
-                    // FIFO P&L Card when closed against prior lots
-                    if (fifoPerformance != null) {
-                        val realized = fifoPerformance.realizedPnl
-                        val pnlTint = when {
-                            realized != null && realized > BigDecimal.ZERO -> colors.positive
-                            realized != null && realized < BigDecimal.ZERO -> colors.negative
+                    // Full BigDecimal FIFO Performance Card (Realized / Unrealized / Mixed / OpenPriceGap)
+                    if (fifoSnapshot != null) {
+                        val qtyUnit = if (isOptionOrder) {
+                            resources.getString(R.string.trade_option_contract_unit)
+                        } else {
+                            resources.getString(R.string.asset_detail_l1_shares_unit)
+                        }
+                        fun formatQtyWithUnit(q: BigDecimal): String =
+                            "${NumberText.trimTrailingZeros(q.toPlainString())} $qtyUnit"
+
+                        fun pnlTintFor(value: BigDecimal?): Color = when {
+                            value != null && value > BigDecimal.ZERO -> colors.positive
+                            value != null && value < BigDecimal.ZERO -> colors.negative
                             else -> colors.textPrimary
                         }
-                        VicuSectionHeader(title = resources.getString(R.string.orders_detail_realized_pl))
+
+                        val headerTitle = when (fifoSnapshot) {
+                            is OrderPerformanceSnapshot.Realized -> resources.getString(R.string.orders_detail_realized_pl)
+                            is OrderPerformanceSnapshot.Unrealized -> resources.getString(R.string.orders_detail_unrealized_pl)
+                            is OrderPerformanceSnapshot.Mixed -> resources.getString(R.string.orders_detail_realized_pl)
+                            is OrderPerformanceSnapshot.OpenPriceGap -> resources.getString(R.string.orders_detail_price_gap)
+                        }
+
+                        VicuSectionHeader(title = headerTitle)
                         VicuCard {
-                            if (realized != null) {
-                                val pctSuffix = fifoPerformance.returnFraction?.let {
-                                    " (${AppFormatting.signedPercent(it)})"
-                                }.orEmpty()
-                                VicuMetricRow(
-                                    label = resources.getString(R.string.orders_detail_realized_pl),
-                                    value = AppFormatting.signedMoney(realized) + pctSuffix,
-                                    valueColor = pnlTint,
-                                    isMonospaced = true,
-                                )
+                            when (fifoSnapshot) {
+                                is OrderPerformanceSnapshot.Realized -> {
+                                    val metrics = fifoSnapshot.metrics
+                                    val pctSuffix = " (${AppFormatting.signedPercent(metrics.pnlPercent)})"
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_realized_pl),
+                                        value = AppFormatting.signedMoney(metrics.pnlAmount) + pctSuffix,
+                                        valueColor = pnlTintFor(metrics.pnlAmount),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(
+                                            R.string.orders_detail_matched_quantity_format,
+                                            NumberText.trimTrailingZeros(metrics.matchedQuantity.toPlainString()),
+                                        ),
+                                        value = formatQtyWithUnit(metrics.matchedQuantity),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_avg_entry_price),
+                                        value = AppFormatting.money(metrics.avgEntryPrice),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_avg_exit_price),
+                                        value = AppFormatting.money(metrics.avgExitPrice),
+                                        isMonospaced = true,
+                                    )
+                                }
+
+                                is OrderPerformanceSnapshot.Unrealized -> {
+                                    val metrics = fifoSnapshot.metrics
+                                    val pctSuffix = " (${AppFormatting.signedPercent(metrics.pnlPercent)})"
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_unrealized_pl),
+                                        value = AppFormatting.signedMoney(metrics.pnlAmount) + pctSuffix,
+                                        valueColor = pnlTintFor(metrics.pnlAmount),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(
+                                            R.string.orders_detail_open_quantity_format,
+                                            NumberText.trimTrailingZeros(metrics.openQuantity.toPlainString()),
+                                        ),
+                                        value = formatQtyWithUnit(metrics.openQuantity),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_avg_entry_price),
+                                        value = AppFormatting.money(metrics.entryPrice),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_live_price),
+                                        value = AppFormatting.money(metrics.currentPrice),
+                                        isMonospaced = true,
+                                    )
+                                }
+
+                                is OrderPerformanceSnapshot.Mixed -> {
+                                    val closed = fifoSnapshot.realized
+                                    val open = fifoSnapshot.unrealized
+                                    val closedPct = " (${AppFormatting.signedPercent(closed.pnlPercent)})"
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.android_orders_fifo_partially_realized),
+                                        value = AppFormatting.signedMoney(closed.pnlAmount) + closedPct,
+                                        valueColor = pnlTintFor(closed.pnlAmount),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(
+                                            R.string.orders_detail_matched_quantity_format,
+                                            NumberText.trimTrailingZeros(closed.matchedQuantity.toPlainString()),
+                                        ),
+                                        value = formatQtyWithUnit(closed.matchedQuantity),
+                                        isMonospaced = true,
+                                    )
+                                    if (open != null) {
+                                        val openPct = " (${AppFormatting.signedPercent(open.pnlPercent)})"
+                                        VicuCardDivider()
+                                        VicuMetricRow(
+                                            label = resources.getString(R.string.android_orders_fifo_open_remaining),
+                                            value = AppFormatting.signedMoney(open.pnlAmount) + openPct,
+                                            valueColor = pnlTintFor(open.pnlAmount),
+                                            isMonospaced = true,
+                                        )
+                                        VicuCardDivider()
+                                        VicuMetricRow(
+                                            label = resources.getString(
+                                                R.string.orders_detail_open_quantity_format,
+                                                NumberText.trimTrailingZeros(open.openQuantity.toPlainString()),
+                                            ),
+                                            value = formatQtyWithUnit(open.openQuantity),
+                                            isMonospaced = true,
+                                        )
+                                    }
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_avg_entry_price),
+                                        value = AppFormatting.money(closed.avgEntryPrice),
+                                        isMonospaced = true,
+                                    )
+                                }
+
+                                is OrderPerformanceSnapshot.OpenPriceGap -> {
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_price_gap),
+                                        value = AppFormatting.signedPercent(fifoSnapshot.gapPercent),
+                                        valueColor = pnlTintFor(fifoSnapshot.gapPercent),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(
+                                            if (fifoSnapshot.isLimit) R.string.orders_detail_limit_price else R.string.orders_detail_stop_price,
+                                        ),
+                                        value = AppFormatting.money(fifoSnapshot.targetPrice),
+                                        isMonospaced = true,
+                                    )
+                                    VicuCardDivider()
+                                    VicuMetricRow(
+                                        label = resources.getString(R.string.orders_detail_live_price),
+                                        value = AppFormatting.money(fifoSnapshot.currentPrice),
+                                        isMonospaced = true,
+                                    )
+                                }
                             }
-                            fifoPerformance.matchedQuantity?.let { matched ->
-                                VicuCardDivider()
-                                VicuMetricRow(
-                                    label = resources.getString(
-                                        R.string.orders_detail_matched_quantity_format,
-                                        NumberText.trimTrailingZeros(matched.toPlainString()),
-                                    ),
-                                    value = resources.getString(
-                                        R.string.android_home_shares_format,
-                                        NumberText.trimTrailingZeros(matched.toPlainString()),
-                                    ),
-                                    isMonospaced = true,
-                                )
-                            }
-                            fifoPerformance.avgEntryPrice?.let { entry ->
-                                VicuCardDivider()
-                                VicuMetricRow(
-                                    label = resources.getString(R.string.orders_detail_avg_entry_price),
-                                    value = AppFormatting.money(entry),
-                                    isMonospaced = true,
-                                )
-                            }
-                            fifoPerformance.avgExitPrice?.let { exit ->
-                                VicuCardDivider()
-                                VicuMetricRow(
-                                    label = resources.getString(R.string.orders_detail_avg_exit_price),
-                                    value = AppFormatting.money(exit),
-                                    isMonospaced = true,
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = resources.getString(R.string.android_orders_fifo_historical_note),
+                                style = typography.caption,
+                                color = colors.textSecondary,
+                            )
                         }
                     }
 
@@ -367,12 +501,14 @@ fun OrderDetailScreen(
                     VicuCard {
                         order.quantity?.let { q ->
                             NumberParser.decimal(q)?.let { qty ->
+                                val unitRes = if (isOptionOrder) {
+                                    R.string.trade_option_contract_unit
+                                } else {
+                                    R.string.asset_detail_l1_shares_unit
+                                }
                                 VicuMetricRow(
                                     label = resources.getString(R.string.orders_detail_quantity),
-                                    value = resources.getString(
-                                        R.string.android_home_shares_format,
-                                        NumberText.trimTrailingZeros(qty.toPlainString()),
-                                    ),
+                                    value = "${NumberText.trimTrailingZeros(qty.toPlainString())} ${resources.getString(unitRes)}",
                                     isMonospaced = true,
                                 )
                                 VicuCardDivider()

@@ -58,7 +58,11 @@ import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
 import com.zhmushan.vicu.core.model.AlpacaNewsArticle
 import com.zhmushan.vicu.core.model.AppFormatting
+import com.zhmushan.vicu.core.model.OptionContractDescriptor
+import com.zhmushan.vicu.core.model.StockInsightFetch
+import com.zhmushan.vicu.core.model.SymbolFifoSummary
 import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
+import com.zhmushan.vicu.feature.intelligence.AssetInsightPanel
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.math.BigDecimal
@@ -72,6 +76,10 @@ fun AssetDetailScreen(
     onToggleFavorite: () -> Unit,
     onBack: () -> Unit,
     onOpenTrade: (symbol: String, side: String, lastPrice: BigDecimal?) -> Unit,
+    stockInsightFetch: StockInsightFetch = StockInsightFetch.Unavailable,
+    fifoSummary: SymbolFifoSummary? = null,
+    onOpenOptionsChain: (symbol: String, displayName: String, underlyingSpot: BigDecimal?) -> Unit = { _, _, _ -> },
+    onOpenStockInsight: (symbol: String) -> Unit = {},
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     val colors = VicuTheme.colors
@@ -160,6 +168,29 @@ fun AssetDetailScreen(
                     }
                     if (!showCompactNavPrice) {
                         Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    val isEquityForOptions = !OptionContractDescriptor.isOccSymbol(state.symbol) &&
+                        state.asset?.assetClass?.contains("option", ignoreCase = true) != true
+                    if (isEquityForOptions) {
+                        val spotForOptions = hero.price ?: state.snapshot?.effectivePrice
+                        val displayNameForOptions = state.companyBrief?.resolvedDisplayName(isChineseLocale)
+                            ?: state.asset?.name
+                            ?: state.symbol
+                        Text(
+                            text = resources.getString(R.string.asset_detail_capabilities_options),
+                            style = typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.brandText,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.brand.copy(alpha = 0.14f))
+                                .clickable(role = Role.Button) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenOptionsChain(state.symbol, displayNameForOptions, spotForOptions)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
 
                     Box(
@@ -257,6 +288,7 @@ fun AssetDetailScreen(
                             AssetPositionSummaryCard(
                                 position = position,
                                 resources = resources,
+                                fifoSummary = fifoSummary,
                             )
                         }
                     }
@@ -271,17 +303,29 @@ fun AssetDetailScreen(
                     }
 
                     item(key = "ai_insight_slot") {
-                        AssetInsightEntryCard(
+                        AssetInsightPanel(
                             symbol = state.symbol,
+                            fetch = stockInsightFetch,
+                            isChineseLocale = isChineseLocale,
                             resources = resources,
+                            onOpenDetail = { onOpenStockInsight(state.symbol) },
                         )
                     }
 
                     item(key = "about_capabilities") {
+                        val spotForOptions = hero.price ?: state.snapshot?.effectivePrice
+                        val displayNameForOptions = state.companyBrief?.resolvedDisplayName(isChineseLocale)
+                            ?: state.asset?.name
+                            ?: state.symbol
                         AssetAboutAndCapabilitiesCard(
                             asset = state.asset,
                             companyBrief = state.companyBrief,
                             resources = resources,
+                            onOpenOptionsChain = if (!OptionContractDescriptor.isOccSymbol(state.symbol)) {
+                                { onOpenOptionsChain(state.symbol, displayNameForOptions, spotForOptions) }
+                            } else {
+                                null
+                            },
                         )
                     }
 

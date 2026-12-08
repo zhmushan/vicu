@@ -68,7 +68,7 @@ fun OrderSummaryListCard(
     val statusLabel = OrderDisplayFormatters.statusLabel(order.status, resources)
     val statusTint = OrderDisplayFormatters.statusTint(order.status, colors)
     val typeLabel = OrderDisplayFormatters.orderTypeLabel(order.type ?: order.orderType, resources)
-    val tifLabel = OrderDisplayFormatters.tifLabel(order.timeInForce, resources)
+    val tifLabel = OrderDisplayFormatters.compactTifLabel(order.timeInForce)
     val qtyOrNotional = OrderDisplayFormatters.compactQuantityOrNotional(order, resources)
     val priceDisplay = OrderDisplayFormatters.displayPrice(order)
     val timestampDisplay = OrderDisplayFormatters.shortTimestampEt(order.submittedAt ?: order.createdAt)

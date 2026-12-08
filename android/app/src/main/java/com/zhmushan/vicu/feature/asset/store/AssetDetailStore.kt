@@ -83,6 +83,7 @@ data class AssetDetailHeroSnapshot(
     val price: BigDecimal?,
     val baseline: BigDecimal?,
     val delta: BigDecimal?,
+    /** Fractional ratio (e.g. `0.0244` for `+2.44%`) consumed directly by [AppFormatting.signedPercent]. */
     val deltaPercent: BigDecimal?,
     val isPositive: Boolean,
     val timestampEpochMillis: Long?,
@@ -135,7 +136,7 @@ data class AssetDetailUiState(
             val scrubPrice = BigDecimal.valueOf(selection.point.close).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros()
             val cleanScrubPrice = if (scrubPrice.scale() < 2) scrubPrice.setScale(2, RoundingMode.HALF_UP) else scrubPrice
             val delta = baseline?.let { BigDecimalMath.normalizeSignedZero(cleanScrubPrice.subtract(it)) }
-            val pct = baseline?.let { BigDecimalMath.percentChange(cleanScrubPrice, it) }
+            val pct = baseline?.let { BigDecimalMath.fractionalChange(cleanScrubPrice, it) }
             val positive = (delta ?: BigDecimal.ZERO) >= BigDecimal.ZERO
             return AssetDetailHeroSnapshot(
                 price = cleanScrubPrice,
@@ -155,9 +156,11 @@ data class AssetDetailUiState(
             snapshot?.change
         }
         val pct = if (current != null && baseline != null) {
-            BigDecimalMath.percentChange(current, baseline)
+            BigDecimalMath.fractionalChange(current, baseline)
         } else {
-            snapshot?.changePercent
+            snapshot?.changePercent?.let {
+                BigDecimalMath.safeDivide(it, BigDecimalMath.ONE_HUNDRED, scale = 8)
+            }
         }
         return AssetDetailHeroSnapshot(
             price = current,

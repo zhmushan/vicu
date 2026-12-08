@@ -20,11 +20,11 @@
     "android/upstream/vectors/request_signing_vectors.json"
   ],
   "module_coverage": {
-    ":core:model": "phase2c_complete",
-    ":core:designsystem": "phase2c_complete",
-    ":core:network": "phase2c_complete",
-    ":core:storage": "phase2c_complete",
-    ":core:charts": "phase2b_complete",
-    ":app": "phase2c_trade_orders_realtime"
+    ":core:model": "phase3a_options_fifo_ai_models",
+    ":core:designsystem": "phase3a_complete",
+    ":core:network": "phase3a_options_market_intelligence",
+    ":core:storage": "phase3a_option_data_cache",
+    ":core:charts": "phase3a_option_payoff_chart",
+    ":app": "phase3a_options_ai_briefs_copilots"
   }
 }

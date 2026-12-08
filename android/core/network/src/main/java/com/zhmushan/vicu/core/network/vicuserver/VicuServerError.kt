@@ -85,6 +85,9 @@ object VicuApiPaths {
         const val GET_QUOTES = "vicu.app.v1.MarketService/GetQuotes"
         const val GET_DEPTH = "vicu.app.v1.MarketService/GetDepth"
         const val GET_CANDLESTICKS = "vicu.app.v1.MarketService/GetCandlesticks"
+        const val GET_OPTION_CHAIN_EXPIRIES = "vicu.app.v1.MarketService/GetOptionChainExpiries"
+        const val GET_OPTION_CHAIN = "vicu.app.v1.MarketService/GetOptionChain"
+        const val GET_OPTION_QUOTES = "vicu.app.v1.MarketService/GetOptionQuotes"
         const val QUOTES_WEBSOCKET = "ws/v1/market/quotes"
     }
 
@@ -102,6 +105,7 @@ object VicuApiPaths {
         const val GET_MARKET_TEMPERATURE = "vicu.app.v1.MarketIntelligenceService/GetMarketTemperature"
         const val GET_MARKET_PULSE = "vicu.app.v1.MarketIntelligenceService/GetMarketPulse"
         const val GET_THEME_BRIEF = "vicu.app.v1.MarketIntelligenceService/GetThemeBrief"
+        const val GET_STOCK_INSIGHT = "vicu.app.v1.MarketIntelligenceService/GetStockInsight"
     }
 
     object AlpacaTrading {
@@ -110,6 +114,7 @@ object VicuApiPaths {
         const val POSITIONS = "v2/positions"
         const val ORDERS = "v2/orders"
         const val ASSETS = "v2/assets"
+        const val OPTION_CONTRACTS = "v2/options/contracts"
         const val WATCHLISTS = "v2/watchlists"
         const val MARKET_CLOCK = "v3/clock"
         const val PORTFOLIO_HISTORY = "v2/account/portfolio/history"
@@ -132,9 +137,19 @@ object VicuApiPaths {
         const val STOCK_LATEST_QUOTES = "v2/stocks/quotes/latest"
         const val STOCK_LATEST_TRADES = "v2/stocks/trades/latest"
         const val STOCK_QUOTES = "v2/stocks/quotes"
+        const val OPTION_SNAPSHOTS = "v1beta1/options/snapshots"
+        const val OPTION_BARS = "v1beta1/options/bars"
+        const val OPTION_TRADES = "v1beta1/options/trades"
+        const val OPTION_LATEST_TRADES = "v1beta1/options/trades/latest"
         const val NEWS = "v1beta1/news"
         const val MOST_ACTIVE_STOCKS = "v1beta1/screener/stocks/most-actives"
         const val TOP_MARKET_MOVERS = "v1beta1/screener/stocks/movers"
+
+        fun optionChain(underlyingSymbol: String): String =
+            "v1beta1/options/snapshots/${encodeSegment(underlyingSymbol)}"
+
+        private fun encodeSegment(raw: String): String =
+            java.net.URLEncoder.encode(raw.trim(), "UTF-8").replace("+", "%20")
     }
 
     object AlpacaStreams {

@@ -11,6 +11,7 @@ import com.zhmushan.vicu.core.model.AlpacaTradeUpdateType
 import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.NumberParser
 import com.zhmushan.vicu.core.model.NumberText
+import com.zhmushan.vicu.core.model.OptionContractDescriptor
 import com.zhmushan.vicu.core.model.OrderDraft
 import com.zhmushan.vicu.core.model.OrderSizingValidator
 import com.zhmushan.vicu.core.model.OrderType
@@ -50,7 +51,18 @@ object DemoTradingEngine {
         val nowIso = AlpacaDateParser.formatIsoUtc(now.toEpochMilli())
         val orderId = "demo-ord-${UUID.randomUUID().toString().take(8)}"
         val symbol = payload.symbol
-        val isMarketFill = originalOrderType == OrderType.MARKET
+        val isOption = OptionContractDescriptor.isOccSymbol(symbol)
+        val assetClass = if (isOption) "us_option" else "us_equity"
+        val contractMultiplier = if (isOption) OPTION_CONTRACT_MULTIPLIER else BigDecimal.ONE
+        val isBuy = payload.side.equals("buy", ignoreCase = true)
+        val limitDecimal = NumberParser.decimal(payload.limitPrice)
+        val isMarketableOptionLimit = isOption &&
+            originalOrderType == OrderType.LIMIT &&
+            limitDecimal != null &&
+            referencePrice != null &&
+            referencePrice > BigDecimal.ZERO &&
+            ((isBuy && limitDecimal >= referencePrice) || (!isBuy && limitDecimal <= referencePrice))
+        val isMarketFill = originalOrderType == OrderType.MARKET || isMarketableOptionLimit
 
         if (!isMarketFill) {
             val childLegs = buildBracketLegsIfAny(
@@ -71,7 +83,7 @@ object DemoTradingEngine {
                 submittedAt = nowIso,
                 assetId = "demo-${symbol.lowercase()}",
                 symbol = symbol,
-                assetClass = "us_equity",
+                assetClass = assetClass,
                 quantity = payload.qty,
                 filledQuantity = "0",
                 notional = payload.notional,
@@ -105,16 +117,18 @@ object DemoTradingEngine {
             )
         }
 
-        val resolvedFillPrice = (referencePrice?.takeIf { it > BigDecimal.ZERO }
-            ?: NumberParser.decimal(payload.limitPrice)
-            ?: BigDecimal("100.00"))
-            .setScale(4, RoundingMode.HALF_UP)
+        val resolvedFillPrice = when {
+            isMarketableOptionLimit -> limitDecimal ?: referencePrice ?: BigDecimal.ONE
+            else -> referencePrice?.takeIf { it > BigDecimal.ZERO }
+                ?: limitDecimal
+                ?: BigDecimal("100.00")
+        }.setScale(4, RoundingMode.HALF_UP)
 
         val resolvedQty = when {
             !payload.qty.isNullOrBlank() -> NumberParser.decimal(payload.qty) ?: BigDecimal.ONE
             !payload.notional.isNullOrBlank() -> {
                 val notional = NumberParser.decimal(payload.notional) ?: BigDecimal.ZERO
-                notional.divide(resolvedFillPrice, 6, RoundingMode.DOWN)
+                notional.divide(resolvedFillPrice.multiply(contractMultiplier), 6, RoundingMode.DOWN)
                     .max(BigDecimal("0.000001"))
             }
             else -> BigDecimal.ONE
@@ -122,7 +136,8 @@ object DemoTradingEngine {
 
         val qtyText = NumberText.trimTrailingZeros(resolvedQty.toPlainString())
         val priceText = OrderSizingValidator.apiPriceString(resolvedFillPrice)
-        val tradeNotional = resolvedQty.multiply(resolvedFillPrice).setScale(2, RoundingMode.HALF_UP)
+        val tradeNotional = resolvedQty.multiply(resolvedFillPrice).multiply(contractMultiplier)
+            .setScale(2, RoundingMode.HALF_UP)
 
         val filledOrder = AlpacaOrder(
             id = orderId,
@@ -133,7 +148,7 @@ object DemoTradingEngine {
             filledAt = nowIso,
             assetId = "demo-${symbol.lowercase()}",
             symbol = symbol,
-            assetClass = "us_equity",
+            assetClass = assetClass,
             quantity = payload.qty ?: qtyText,
             filledQuantity = qtyText,
             filledAveragePrice = priceText,
@@ -150,10 +165,10 @@ object DemoTradingEngine {
             source = "vicu_android_demo",
         )
 
-        val isBuy = payload.side.equals("buy", ignoreCase = true)
         val updatedPositions = applyFillToPositions(
             positions = positions,
             symbol = symbol,
+            isOption = isOption,
             isBuy = isBuy,
             fillQty = resolvedQty,
             fillPrice = resolvedFillPrice,
@@ -167,6 +182,7 @@ object DemoTradingEngine {
             account = account,
             updatedPositions = updatedPositions,
             isBuy = isBuy,
+            isOption = isOption,
             tradeValue = tradeNotional,
         )
 
@@ -354,10 +370,13 @@ object DemoTradingEngine {
     private fun applyFillToPositions(
         positions: List<AlpacaPosition>,
         symbol: String,
+        isOption: Boolean,
         isBuy: Boolean,
         fillQty: BigDecimal,
         fillPrice: BigDecimal,
     ): List<AlpacaPosition> {
+        val contractMultiplier = if (isOption) OPTION_CONTRACT_MULTIPLIER else BigDecimal.ONE
+        val assetClass = if (isOption) "us_option" else "us_equity"
         val existingIdx = positions.indexOfFirst { it.symbol.equals(symbol, ignoreCase = true) }
         val existing = positions.getOrNull(existingIdx)
         val deltaSigned = if (isBuy) fillQty else fillQty.negate()
@@ -380,16 +399,18 @@ object DemoTradingEngine {
             existing == null || oldSignedQty.compareTo(BigDecimal.ZERO) == 0 -> fillPrice
             (oldSignedQty > BigDecimal.ZERO) == isBuy -> {
                 val oldCost = existing.costBasis?.let { NumberParser.decimal(it) }?.abs()
-                    ?: oldAbsQty.multiply(oldAvg)
-                val addCost = fillQty.multiply(fillPrice)
-                oldCost.add(addCost).divide(absNewQty, 4, RoundingMode.HALF_UP)
+                    ?: oldAbsQty.multiply(oldAvg).multiply(contractMultiplier)
+                val addCost = fillQty.multiply(fillPrice).multiply(contractMultiplier)
+                oldCost.add(addCost).divide(absNewQty.multiply(contractMultiplier), 4, RoundingMode.HALF_UP)
             }
             absNewQty <= oldAbsQty && (oldSignedQty > BigDecimal.ZERO) == isLong -> oldAvg
             else -> fillPrice
         }
 
-        val signedMarketValue = newSignedQty.multiply(fillPrice).setScale(2, RoundingMode.HALF_UP)
-        val costBasis = newSignedQty.multiply(newAvgPrice).setScale(2, RoundingMode.HALF_UP)
+        val signedMarketValue = newSignedQty.multiply(fillPrice).multiply(contractMultiplier)
+            .setScale(2, RoundingMode.HALF_UP)
+        val costBasis = newSignedQty.multiply(newAvgPrice).multiply(contractMultiplier)
+            .setScale(2, RoundingMode.HALF_UP)
         val unrealizedPl = signedMarketValue.subtract(costBasis).setScale(2, RoundingMode.HALF_UP)
         val unrealizedPlpc = if (costBasis.abs() > BigDecimal.ZERO) {
             BigDecimalMath.safeDivide(unrealizedPl, costBasis.abs(), scale = 4) ?: BigDecimal.ZERO
@@ -401,9 +422,9 @@ object DemoTradingEngine {
         val updatedPos = (existing ?: AlpacaPosition(
             assetId = "demo-${symbol.lowercase()}",
             symbol = symbol,
-            exchange = "NASDAQ",
-            assetClass = "us_equity",
-            assetMarginable = true,
+            exchange = if (isOption) "CBOE" else "NASDAQ",
+            assetClass = assetClass,
+            assetMarginable = !isOption,
         )).copy(
             quantity = if (isLong) qtyStr else "-$qtyStr",
             quantityAvailable = qtyStr,
@@ -427,6 +448,7 @@ object DemoTradingEngine {
         account: AlpacaAccount,
         updatedPositions: List<AlpacaPosition>,
         isBuy: Boolean,
+        isOption: Boolean,
         tradeValue: BigDecimal,
     ): AlpacaAccount {
         val oldCash = account.cashDecimal ?: BigDecimal.ZERO
@@ -450,15 +472,27 @@ object DemoTradingEngine {
             .setScale(2, RoundingMode.HALF_UP)
         val multiplier = account.multiplierDecimal ?: BigDecimal("2")
         val newBuyingPower = newNonMarginBp.multiply(multiplier).setScale(2, RoundingMode.HALF_UP)
+        val newOptionsBp = if (isOption) {
+            val oldOptBp = NumberParser.decimal(account.optionsBuyingPower) ?: newNonMarginBp
+            (if (isBuy) oldOptBp.subtract(tradeValue) else oldOptBp.add(tradeValue))
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP)
+                .toPlainString()
+        } else {
+            account.optionsBuyingPower
+        }
 
         return account.copy(
             cash = newCash.toPlainString(),
             nonMarginableBuyingPower = newNonMarginBp.toPlainString(),
             buyingPower = newBuyingPower.toPlainString(),
+            optionsBuyingPower = newOptionsBp,
             longMarketValue = longMv.setScale(2, RoundingMode.HALF_UP).toPlainString(),
             shortMarketValue = shortMv.setScale(2, RoundingMode.HALF_UP).toPlainString(),
             equity = newEquity.toPlainString(),
             portfolioValue = newEquity.toPlainString(),
         )
     }
+
+    private val OPTION_CONTRACT_MULTIPLIER = BigDecimal("100")
 }

@@ -15,7 +15,10 @@ import com.zhmushan.vicu.core.network.broker.AssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.BrokerGateway
 import com.zhmushan.vicu.core.network.broker.DefaultAssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.DefaultMarketsGateway
+import com.zhmushan.vicu.core.network.broker.DefaultOptionsGateway
+import com.zhmushan.vicu.core.network.broker.MarketIntelligenceRepository
 import com.zhmushan.vicu.core.network.broker.MarketsGateway
+import com.zhmushan.vicu.core.network.broker.OptionsGateway
 import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
 import com.zhmushan.vicu.core.network.broker.RoutingBrokerGateway
 import com.zhmushan.vicu.core.network.broker.RoutingWatchlistsGateway
@@ -46,6 +49,7 @@ import com.zhmushan.vicu.core.storage.EncryptedVicuSessionStore
 import com.zhmushan.vicu.core.storage.KeystoreAesGcmCipher
 import com.zhmushan.vicu.core.storage.VicuSessionStore
 import com.zhmushan.vicu.core.storage.cache.MarketCacheStore
+import com.zhmushan.vicu.core.storage.cache.OptionDataCacheStore
 import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
 import com.zhmushan.vicu.core.storage.cache.VicuCacheStores
 import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
@@ -67,6 +71,7 @@ class VicuAppContainer(context: Context) {
     val portfolioCacheStore: PortfolioCacheStore = cacheStores.portfolio
     val marketCacheStore: MarketCacheStore = cacheStores.market
     val watchlistCacheStore: WatchlistCacheStore = cacheStores.watchlists
+    val optionCacheStore: OptionDataCacheStore = cacheStores.options
 
     val signingClock: VicuSigningClock = VicuSigningClock()
     val requestSigner: VicuRequestSigner = VicuRequestSigner(
@@ -144,6 +149,16 @@ class VicuAppContainer(context: Context) {
         brokerGateway = brokerGateway,
         vicuMarketService = marketClient,
         vicuCompanyService = companyClient,
+    )
+
+    val optionsGateway: OptionsGateway = DefaultOptionsGateway(
+        alpacaService = alpacaClient,
+        marketService = marketClient,
+        optionCache = optionCacheStore,
+    )
+
+    val marketIntelligenceRepository: MarketIntelligenceRepository = MarketIntelligenceRepository(
+        marketsGateway = marketsGateway,
     )
 
     val recentSearchPreferences: RecentSearchPreferences = object : RecentSearchPreferences {

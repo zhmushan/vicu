@@ -68,12 +68,14 @@ import com.zhmushan.vicu.core.model.CloudMarketPulse
 import com.zhmushan.vicu.core.model.CloudMarketTemperature
 import com.zhmushan.vicu.core.model.InvestmentTheme
 import com.zhmushan.vicu.core.model.InvestmentThemeSort
+import com.zhmushan.vicu.core.model.LocalMarketIntelligenceEngine
 import com.zhmushan.vicu.core.model.MarketDisplaySession
 import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketSessionSnapshot
 import com.zhmushan.vicu.core.model.MarketTemperatureLevel
 import com.zhmushan.vicu.core.model.ThemeQuoteSummary
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
+import com.zhmushan.vicu.feature.intelligence.AIMarketPulseCard
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -94,6 +96,9 @@ fun MarketsScreen(
     onOpenThemeDetail: (String) -> Unit,
     onOpenWatchlists: () -> Unit,
     onOpenAssetDetail: (String) -> Unit,
+    isChineseLocale: Boolean = false,
+    onOpenMarketPulse: () -> Unit = {},
+    onOpenMarketCopilot: () -> Unit = {},
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -202,9 +207,28 @@ fun MarketsScreen(
                     }
 
                     item {
-                        MarketPulseCompactCard(
-                            pulse = markets.pulse,
+                        val pulseSnapshot = remember(
+                            themesState.catalog,
+                            themesState.quotesBySlug,
+                            markets.indexQuotes,
+                            markets.pulse,
+                            isChineseLocale,
+                        ) {
+                            LocalMarketIntelligenceEngine.buildPulse(
+                                themes = themesState.catalog,
+                                quotesBySlug = themesState.quotesBySlug,
+                                indexQuotes = markets.indexQuotes,
+                                cloudPulse = markets.pulse,
+                                isChineseLocale = isChineseLocale,
+                            )
+                        }
+                        AIMarketPulseCard(
+                            snapshot = pulseSnapshot,
+                            cloudPulse = markets.pulse,
+                            isChineseLocale = isChineseLocale,
                             resources = resources,
+                            onOpenDetail = onOpenMarketPulse,
+                            onAskCopilot = onOpenMarketCopilot,
                         )
                     }
 
@@ -651,53 +675,6 @@ private fun MarketTemperatureCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun MarketPulseCompactCard(
-    pulse: CloudMarketPulse?,
-    resources: Resources,
-) {
-    val colors = VicuTheme.colors
-    val typography = VicuTheme.typography
-
-    VicuCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = VicuIcons.State.Sparkles,
-                contentDescription = null,
-                tint = colors.brandText,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = resources.getString(R.string.markets_pulse_title),
-                style = typography.sectionHeader,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            VicuStatusBadge(text = "Phase 3A", tint = colors.textSecondary)
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = pulse?.headline?.ifBlank { null } ?: resources.getString(R.string.markets_pulse_unavailable),
-            style = typography.rowTitle,
-            color = colors.textPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = pulse?.summary?.ifBlank { null } ?: resources.getString(R.string.android_markets_pulse_phase3a_hint),
-            style = typography.rowMeta,
-            color = colors.textSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

@@ -30,6 +30,17 @@ class AppFormattingTest {
         assertEquals("+1.46%", AppFormatting.signedPercent(BigDecimal("0.0146")))
         assertEquals("-3.25%", AppFormatting.signedPercent(BigDecimal("-0.0325")))
         assertEquals("0.00%", AppFormatting.percent(BigDecimal("-0.00001")))
+        // Percentage-point helper & BigDecimalMath.fractionalChange vs percentChange contract
+        assertEquals("+2.44%", AppFormatting.signedPercentFromPoints(BigDecimal("2.4443")))
+        assertEquals("-2.95%", AppFormatting.signedPercentFromPoints(BigDecimal("-2.9475")))
+        assertEquals(
+            "+2.44%",
+            AppFormatting.signedPercent(BigDecimalMath.fractionalChange(BigDecimal("142.50"), BigDecimal("139.10"))),
+        )
+        assertEquals(
+            "-2.95%",
+            AppFormatting.signedPercent(BigDecimalMath.fractionalChange(BigDecimal("135.00"), BigDecimal("139.10"))),
+        )
         assertEquals("10", NumberText.trimTrailingZeros("10.000"))
         assertEquals("1.5", NumberText.trimTrailingZeros("1.50"))
         assertEquals("0", NumberText.trimTrailingZeros("-0"))

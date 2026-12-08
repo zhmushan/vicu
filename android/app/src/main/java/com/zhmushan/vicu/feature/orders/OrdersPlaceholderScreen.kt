@@ -3,6 +3,7 @@ package com.zhmushan.vicu.feature.orders
 import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import com.zhmushan.vicu.core.designsystem.VicuEmptyStateView
 import com.zhmushan.vicu.core.designsystem.VicuIcons
 import com.zhmushan.vicu.core.designsystem.VicuSegmentedControl
 import com.zhmushan.vicu.core.designsystem.VicuStatusBadge
+import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.vicuFloatingBarContentPadding
 
@@ -39,13 +41,16 @@ fun OrdersPlaceholderScreen(
     val spacing = VicuTheme.spacing
     var selectedFilter by rememberSaveable { mutableStateOf(OrdersFilterTab.OPEN) }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.pageBackground),
-        contentPadding = vicuFloatingBarContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(spacing.group),
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = vicuFloatingBarContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(spacing.group),
+        ) {
         item {
             Spacer(modifier = Modifier.statusBarsPadding())
             Row(
@@ -82,9 +87,11 @@ fun OrdersPlaceholderScreen(
         item {
             VicuEmptyStateView(
                 title = resources.getString(R.string.android_orders_phase2_title),
-                message = resources.getString(R.string.android_orders_phase2_body),
-                icon = VicuIcons.Tab.Orders,
-            )
+                    message = resources.getString(R.string.android_orders_phase2_body),
+                    icon = VicuIcons.Tab.Orders,
+                )
+            }
         }
+        VicuStatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

@@ -2,6 +2,7 @@ package com.zhmushan.vicu.core.network.broker
 
 import com.zhmushan.vicu.core.model.ActiveAccountContext
 import com.zhmushan.vicu.core.model.AlpacaAccount
+import com.zhmushan.vicu.core.model.AlpacaAccountActivitiesPage
 import com.zhmushan.vicu.core.model.AlpacaAsset
 import com.zhmushan.vicu.core.model.AlpacaCredentials
 import com.zhmushan.vicu.core.model.AlpacaOrder
@@ -60,6 +61,12 @@ interface BrokerGateway {
     suspend fun fetchRecentOrders(context: ActiveAccountContext): List<AlpacaOrder>
     suspend fun submitOrder(draft: OrderDraft, clientOrderId: String?, context: ActiveAccountContext): AlpacaOrder
     suspend fun cancelOrder(orderId: String, context: ActiveAccountContext)
+    suspend fun fetchAccountActivities(
+        activityTypes: List<String> = emptyList(),
+        pageToken: String? = null,
+        pageSize: Int = 50,
+        context: ActiveAccountContext,
+    ): AlpacaAccountActivitiesPage
 }
 
 class DirectAlpacaBrokerAdapter(
@@ -102,6 +109,14 @@ class DirectAlpacaBrokerAdapter(
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         alpaca.cancelOrder(orderId, requireCredentials(context))
     }
+
+    override suspend fun fetchAccountActivities(
+        activityTypes: List<String>,
+        pageToken: String?,
+        pageSize: Int,
+        context: ActiveAccountContext,
+    ): AlpacaAccountActivitiesPage =
+        alpaca.fetchAccountActivities(activityTypes, pageToken, pageSize, requireCredentials(context))
 
     private fun requireCredentials(context: ActiveAccountContext): AlpacaCredentials {
         val direct = context.route as? BrokerExecutionRoute.Direct
@@ -148,6 +163,17 @@ class VicuTradingBrokerAdapter(
 
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         trading.cancelOrder(makeTarget(context), orderId)
+    }
+
+    override suspend fun fetchAccountActivities(
+        activityTypes: List<String>,
+        pageToken: String?,
+        pageSize: Int,
+        context: ActiveAccountContext,
+    ): AlpacaAccountActivitiesPage {
+        throw BrokerError.UnsupportedCapability(
+            "Account Activity is currently available in API Key Direct mode and Demo preview.",
+        )
     }
 
     private fun makeTarget(context: ActiveAccountContext): VicuAccountTargetDto =
@@ -229,4 +255,12 @@ class RoutingBrokerGateway(
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         adapterFor(context).cancelOrder(orderId, context)
     }
+
+    override suspend fun fetchAccountActivities(
+        activityTypes: List<String>,
+        pageToken: String?,
+        pageSize: Int,
+        context: ActiveAccountContext,
+    ): AlpacaAccountActivitiesPage =
+        adapterFor(context).fetchAccountActivities(activityTypes, pageToken, pageSize, context)
 }

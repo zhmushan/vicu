@@ -1,38 +1,51 @@
 package com.zhmushan.vicu.core.designsystem
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.composables.icons.lucide.Activity
+import com.composables.icons.lucide.ArrowUp
+import com.composables.icons.lucide.ArrowUpDown
 import com.composables.icons.lucide.ArrowUpRight
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.Briefcase
 import com.composables.icons.lucide.Building2
+import com.composables.icons.lucide.ChartBar
 import com.composables.icons.lucide.ChartCandlestick
 import com.composables.icons.lucide.ChartLine
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.CircleMinus
+import com.composables.icons.lucide.CirclePlus
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Cloud
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.Database
+import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Eye
 import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.Flame
 import com.composables.icons.lucide.Globe
+import com.composables.icons.lucide.GripVertical
+import com.composables.icons.lucide.Heart
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Inbox
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.LayoutGrid
+import com.composables.icons.lucide.ListFilter
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.Moon
+import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.ReceiptText
 import com.composables.icons.lucide.RefreshCw
@@ -40,9 +53,12 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.ShieldAlert
 import com.composables.icons.lucide.ShieldCheck
+import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.SunMoon
+import com.composables.icons.lucide.Thermometer
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TrendingUp
 import com.composables.icons.lucide.TriangleAlert
@@ -75,6 +91,7 @@ object VicuIcons {
         val Offline: ImageVector = Lucide.WifiOff
         val Database: ImageVector = Lucide.Database
         val User: ImageVector = Lucide.User
+        val Activity: ImageVector = Lucide.Activity
     }
 
     object Action {
@@ -85,6 +102,7 @@ object VicuIcons {
         val EyeOff: ImageVector = Lucide.EyeOff
         val ChevronRight: ImageVector = Lucide.ChevronRight
         val ChevronLeft: ImageVector = Lucide.ChevronLeft
+        val ChevronDown: ImageVector = Lucide.ChevronDown
         val LogOut: ImageVector = Lucide.LogOut
         val LogIn: ImageVector = Lucide.LogIn
         val Trash: ImageVector = Lucide.Trash2
@@ -92,6 +110,17 @@ object VicuIcons {
         val Copy: ImageVector = Lucide.Copy
         val Search: ImageVector = Lucide.Search
         val Plus: ImageVector = Lucide.Plus
+        val CirclePlus: ImageVector = Lucide.CirclePlus
+        val CircleMinus: ImageVector = Lucide.CircleMinus
+        val Edit: ImageVector = Lucide.Pencil
+        val More: ImageVector = Lucide.Ellipsis
+        val Sort: ImageVector = Lucide.ArrowUpDown
+        val Filter: ImageVector = Lucide.ListFilter
+        val Sliders: ImageVector = Lucide.SlidersHorizontal
+        val MoveTop: ImageVector = Lucide.ArrowUp
+        val DragHandle: ImageVector = Lucide.GripVertical
+        val Heart: ImageVector = Lucide.Heart
+        val Star: ImageVector = Lucide.Star
     }
 
     object Settings {
@@ -113,8 +142,11 @@ object VicuIcons {
         val Sparkles: ImageVector = Lucide.Sparkles
         val TrendingUp: ImageVector = Lucide.TrendingUp
         val Candlestick: ImageVector = Lucide.ChartCandlestick
+        val ChartBar: ImageVector = Lucide.ChartBar
         val Clock: ImageVector = Lucide.Clock
         val Building: ImageVector = Lucide.Building2
         val Layers: ImageVector = Lucide.Layers
+        val Flame: ImageVector = Lucide.Flame
+        val Thermometer: ImageVector = Lucide.Thermometer
     }
 }

@@ -18,7 +18,7 @@ sealed class VicuServerError(message: String, cause: Throwable? = null) : Except
             get() = VicuTradingErrorReason.fromRaw(reason)
 
         val isUnimplemented: Boolean
-            get() = code == "unimplemented" || statusCode == 404 || statusCode == 501
+            get() = code.equals("unimplemented", ignoreCase = true) || statusCode == 404 || statusCode == 501
     }
 }
 
@@ -72,20 +72,66 @@ object VicuApiPaths {
         const val CANCEL_ORDER = "vicu.app.v1.TradingService/CancelOrder"
         const val GET_ASSET = "vicu.app.v1.TradingService/GetAsset"
         const val GET_MARKET_SCHEDULE = "vicu.app.v1.TradingService/GetMarketSchedule"
+        const val LIST_WATCHLISTS = "vicu.app.v1.TradingService/ListWatchlists"
+        const val GET_WATCHLIST = "vicu.app.v1.TradingService/GetWatchlist"
+        const val CREATE_WATCHLIST = "vicu.app.v1.TradingService/CreateWatchlist"
+        const val UPDATE_WATCHLIST = "vicu.app.v1.TradingService/UpdateWatchlist"
+        const val DELETE_WATCHLIST = "vicu.app.v1.TradingService/DeleteWatchlist"
+        const val ADD_WATCHLIST_SYMBOL = "vicu.app.v1.TradingService/AddWatchlistSymbol"
+        const val REMOVE_WATCHLIST_SYMBOL = "vicu.app.v1.TradingService/RemoveWatchlistSymbol"
+    }
+
+    object Market {
+        const val GET_QUOTES = "vicu.app.v1.MarketService/GetQuotes"
+        const val GET_DEPTH = "vicu.app.v1.MarketService/GetDepth"
+        const val QUOTES_WEBSOCKET = "ws/v1/market/quotes"
+    }
+
+    object Themes {
+        const val LIST_THEMES = "vicu.app.v1.ThemeService/ListThemes"
+        const val GET_THEME = "vicu.app.v1.ThemeService/GetTheme"
+    }
+
+    object Companies {
+        const val SEARCH_COMPANIES = "vicu.app.v1.CompanyService/SearchCompanies"
+        const val BATCH_GET_COMPANY_BRIEFS = "vicu.app.v1.CompanyService/BatchGetCompanyBriefs"
+    }
+
+    object MarketIntelligence {
+        const val GET_MARKET_TEMPERATURE = "vicu.app.v1.MarketIntelligenceService/GetMarketTemperature"
+        const val GET_MARKET_PULSE = "vicu.app.v1.MarketIntelligenceService/GetMarketPulse"
+        const val GET_THEME_BRIEF = "vicu.app.v1.MarketIntelligenceService/GetThemeBrief"
     }
 
     object AlpacaTrading {
         const val ACCOUNT = "v2/account"
+        const val ACCOUNT_ACTIVITIES = "v2/account/activities"
         const val POSITIONS = "v2/positions"
         const val ORDERS = "v2/orders"
+        const val ASSETS = "v2/assets"
+        const val WATCHLISTS = "v2/watchlists"
         const val MARKET_CLOCK = "v3/clock"
         const val PORTFOLIO_HISTORY = "v2/account/portfolio/history"
         fun position(symbolOrId: String): String = "v2/positions/${encodeSegment(symbolOrId)}"
         fun asset(symbolOrId: String): String = "v2/assets/${encodeSegment(symbolOrId)}"
         fun marketCalendar(market: String): String = "v3/calendar/${encodeSegment(market)}"
         fun order(id: String): String = "v2/orders/${encodeSegment(id)}"
+        fun watchlist(id: String): String = "v2/watchlists/${encodeSegment(id)}"
+        fun watchlistSymbol(id: String, symbol: String): String =
+            "v2/watchlists/${encodeSegment(id)}/${encodeSegment(symbol)}"
 
         private fun encodeSegment(raw: String): String =
             java.net.URLEncoder.encode(raw.trim(), "UTF-8").replace("+", "%20")
+    }
+
+    object AlpacaMarketData {
+        const val STOCK_SNAPSHOTS = "v2/stocks/snapshots"
+        const val STOCK_LATEST_BARS = "v2/stocks/bars/latest"
+        const val MOST_ACTIVE_STOCKS = "v1beta1/screener/stocks/most-actives"
+        const val TOP_MARKET_MOVERS = "v1beta1/screener/stocks/movers"
+    }
+
+    object AlpacaStreams {
+        const val MARKET_DATA_WS_BASE_URL = "wss://stream.data.alpaca.markets"
     }
 }

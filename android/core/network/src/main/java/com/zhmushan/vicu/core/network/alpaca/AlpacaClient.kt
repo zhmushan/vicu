@@ -1,17 +1,33 @@
 package com.zhmushan.vicu.core.network.alpaca
 
 import com.zhmushan.vicu.core.model.AlpacaAccount
+import com.zhmushan.vicu.core.model.AlpacaAccountActivitiesPage
+import com.zhmushan.vicu.core.model.AlpacaAccountActivity
 import com.zhmushan.vicu.core.model.AlpacaAsset
 import com.zhmushan.vicu.core.model.AlpacaCalendarDay
 import com.zhmushan.vicu.core.model.AlpacaClock
 import com.zhmushan.vicu.core.model.AlpacaCredentials
+import com.zhmushan.vicu.core.model.AlpacaMarketBar
+import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaStockQuote
+import com.zhmushan.vicu.core.model.AlpacaStockSnapshot
+import com.zhmushan.vicu.core.model.AlpacaStockTrade
+import com.zhmushan.vicu.core.model.AlpacaWatchlist
+import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
+import com.zhmushan.vicu.core.model.MarketActiveSymbol
+import com.zhmushan.vicu.core.model.MarketIndexQuote
+import com.zhmushan.vicu.core.model.MarketMostActiveSort
+import com.zhmushan.vicu.core.model.MarketMover
+import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.OrderDraft
 import com.zhmushan.vicu.core.model.PortfolioHistoryPoint
 import com.zhmushan.vicu.core.model.PortfolioHistoryRange
+import com.zhmushan.vicu.core.model.SearchableAssetRecord
 import com.zhmushan.vicu.core.model.TradeEnvironment
+import com.zhmushan.vicu.core.network.VicuEndpoints
 import com.zhmushan.vicu.core.network.vicuserver.ApiClientError
 import com.zhmushan.vicu.core.network.vicuserver.VicuApiPaths
 import io.ktor.client.HttpClient
@@ -21,12 +37,16 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -34,6 +54,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -55,6 +76,42 @@ interface AlpacaService {
     suspend fun fetchRecentOrders(credentials: AlpacaCredentials): List<AlpacaOrder>
     suspend fun submitOrder(draft: OrderDraft, clientOrderId: String?, credentials: AlpacaCredentials): AlpacaOrder
     suspend fun cancelOrder(orderId: String, credentials: AlpacaCredentials)
+    suspend fun fetchAccountActivities(
+        activityTypes: List<String> = emptyList(),
+        pageToken: String? = null,
+        pageSize: Int = 50,
+        credentials: AlpacaCredentials,
+    ): AlpacaAccountActivitiesPage
+    suspend fun fetchAssets(
+        status: String = "active",
+        assetClass: String = "us_equity",
+        credentials: AlpacaCredentials,
+    ): List<SearchableAssetRecord>
+    suspend fun fetchStockSnapshots(
+        symbols: List<String>,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaStockSnapshot>
+    suspend fun fetchMarketIndexQuotes(
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): List<MarketIndexQuote>
+    suspend fun fetchMostActiveMarketSymbols(
+        by: MarketMostActiveSort = MarketMostActiveSort.TRADES,
+        top: Int = 20,
+        credentials: AlpacaCredentials,
+    ): List<MarketActiveSymbol>
+    suspend fun fetchMarketOverview(
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): MarketOverview
+    suspend fun fetchWatchlists(credentials: AlpacaCredentials): List<AlpacaWatchlist>
+    suspend fun fetchWatchlist(watchlistId: String, credentials: AlpacaCredentials): AlpacaWatchlist
+    suspend fun createWatchlist(name: String, symbols: List<String>, credentials: AlpacaCredentials): AlpacaWatchlist
+    suspend fun updateWatchlist(watchlistId: String, name: String, symbols: List<String>, credentials: AlpacaCredentials): AlpacaWatchlist
+    suspend fun deleteWatchlist(watchlistId: String, credentials: AlpacaCredentials)
+    suspend fun addWatchlistSymbol(watchlistId: String, symbol: String, credentials: AlpacaCredentials): AlpacaWatchlist
+    suspend fun removeWatchlistSymbol(watchlistId: String, symbol: String, credentials: AlpacaCredentials): AlpacaWatchlist
 }
 
 /**
@@ -62,6 +119,7 @@ interface AlpacaService {
  */
 class AlpacaClient(
     private val baseUrlProvider: (TradeEnvironment) -> String = { it.alpacaTradingBaseUrl },
+    private val dataBaseUrlProvider: (TradeEnvironment) -> String = { VicuEndpoints.ALPACA_DATA_BASE_URL },
     okHttpClient: OkHttpClient? = null,
 ) : AlpacaService {
 
@@ -271,6 +329,507 @@ class AlpacaClient(
             }
         }
         validateResponse(response)
+    }
+
+    override suspend fun fetchAccountActivities(
+        activityTypes: List<String>,
+        pageToken: String?,
+        pageSize: Int,
+        credentials: AlpacaCredentials,
+    ): AlpacaAccountActivitiesPage {
+        val params = linkedMapOf(
+            "direction" to "desc",
+            "page_size" to pageSize.coerceIn(1, 100).toString(),
+        )
+        val joinedTypes = activityTypes.map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+        if (joinedTypes.isNotEmpty()) {
+            params["activity_types"] = joinedTypes.joinToString(",")
+        }
+        if (!pageToken.isNullOrBlank()) {
+            params["page_token"] = pageToken.trim()
+        }
+        val items: List<AlpacaAccountActivity> = getJson(
+            path = VicuApiPaths.AlpacaTrading.ACCOUNT_ACTIVITIES,
+            credentials = credentials,
+            queryParams = params,
+        )
+        val next = if (items.size >= pageSize) items.lastOrNull()?.id else null
+        return AlpacaAccountActivitiesPage(items = items, nextPageToken = next)
+    }
+
+    override suspend fun fetchAssets(
+        status: String,
+        assetClass: String,
+        credentials: AlpacaCredentials,
+    ): List<SearchableAssetRecord> {
+        val assets: List<AlpacaAsset> = getJson(
+            path = VicuApiPaths.AlpacaTrading.ASSETS,
+            credentials = credentials,
+            queryParams = mapOf(
+                "status" to status,
+                "asset_class" to assetClass,
+            ),
+        )
+        return assets.asSequence()
+            .filter { it.tradable != false && it.symbol.isNotBlank() }
+            .map { asset ->
+                SearchableAssetRecord(
+                    symbol = asset.symbol.trim().uppercase(),
+                    name = asset.name?.trim().orEmpty(),
+                    exchange = asset.exchange?.trim().orEmpty(),
+                    assetClass = asset.assetClass ?: assetClass,
+                    tradable = asset.tradable ?: true,
+                    marginable = asset.marginable ?: false,
+                    shortable = asset.shortable ?: false,
+                    fractionable = asset.fractionable ?: false,
+                    easyToBorrow = asset.easyToBorrow ?: false,
+                    attributes = asset.attributes.orEmpty(),
+                )
+            }
+            .toList()
+    }
+
+    @Serializable
+    private data class AlpacaTradeDto(
+        val t: String? = null,
+        val p: JsonElement? = null,
+        val s: JsonElement? = null,
+        val x: String? = null,
+        val c: List<String> = emptyList(),
+        val z: String? = null,
+    ) {
+        fun toDomain(): AlpacaStockTrade? {
+            val price = parseJsonBigDecimal(p) ?: return null
+            return AlpacaStockTrade(
+                timestamp = t,
+                price = price,
+                size = parseJsonBigDecimal(s),
+                exchange = x,
+                conditions = c,
+                tape = z,
+            )
+        }
+    }
+
+    @Serializable
+    private data class AlpacaQuoteDto(
+        val t: String? = null,
+        val ax: String? = null,
+        val ap: JsonElement? = null,
+        @SerialName("as") val askSize: JsonElement? = null,
+        val bx: String? = null,
+        val bp: JsonElement? = null,
+        val bs: JsonElement? = null,
+        val c: List<String> = emptyList(),
+        val z: String? = null,
+    ) {
+        fun toDomain(): AlpacaStockQuote = AlpacaStockQuote(
+            timestamp = t,
+            askExchange = ax,
+            askPrice = parseJsonBigDecimal(ap),
+            askSize = parseJsonBigDecimal(askSize),
+            bidExchange = bx,
+            bidPrice = parseJsonBigDecimal(bp),
+            bidSize = parseJsonBigDecimal(bs),
+            conditions = c,
+            tape = z,
+        )
+    }
+
+    @Serializable
+    private data class AlpacaBarDto(
+        val t: String? = null,
+        val o: JsonElement? = null,
+        val h: JsonElement? = null,
+        val l: JsonElement? = null,
+        val c: JsonElement? = null,
+        val v: JsonElement? = null,
+        val vw: JsonElement? = null,
+        val n: Long? = null,
+    ) {
+        fun toDomain(): AlpacaMarketBar = AlpacaMarketBar(
+            timestamp = t,
+            open = parseJsonBigDecimal(o),
+            high = parseJsonBigDecimal(h),
+            low = parseJsonBigDecimal(l),
+            close = parseJsonBigDecimal(c),
+            volume = parseJsonBigDecimal(v),
+            vwap = parseJsonBigDecimal(vw),
+            tradeCount = n,
+        )
+    }
+
+    @Serializable
+    private data class AlpacaSnapshotDto(
+        val latestTrade: AlpacaTradeDto? = null,
+        val latestQuote: AlpacaQuoteDto? = null,
+        val minuteBar: AlpacaBarDto? = null,
+        val dailyBar: AlpacaBarDto? = null,
+        val prevDailyBar: AlpacaBarDto? = null,
+    ) {
+        fun toDomain(symbol: String): AlpacaStockSnapshot = AlpacaStockSnapshot(
+            symbol = symbol.trim().uppercase(),
+            latestTrade = latestTrade?.toDomain(),
+            latestQuote = latestQuote?.toDomain(),
+            minuteBar = minuteBar?.toDomain(),
+            dailyBar = dailyBar?.toDomain(),
+            prevDailyBar = prevDailyBar?.toDomain(),
+            updatedAtIso = latestTrade?.t ?: minuteBar?.t ?: dailyBar?.t,
+        )
+    }
+
+    @Serializable
+    private data class MostActivesResponseDto(
+        @SerialName("most_actives") val mostActives: List<MostActiveItemDto> = emptyList(),
+    ) {
+        @Serializable
+        data class MostActiveItemDto(
+            val symbol: String = "",
+            val volume: JsonElement? = null,
+            @SerialName("trade_count") val tradeCount: Long? = null,
+        )
+    }
+
+    @Serializable
+    private data class MarketMoversResponseDto(
+        val gainers: List<MoverItemDto> = emptyList(),
+        val losers: List<MoverItemDto> = emptyList(),
+    ) {
+        @Serializable
+        data class MoverItemDto(
+            val symbol: String = "",
+            val price: JsonElement? = null,
+            val change: JsonElement? = null,
+            @SerialName("percent_change") val percentChange: JsonElement? = null,
+        ) {
+            fun toDomain(): MarketMover? {
+                val p = parseJsonBigDecimal(price) ?: return null
+                val c = parseJsonBigDecimal(change) ?: BigDecimal.ZERO
+                val pct = parseJsonBigDecimal(percentChange) ?: BigDecimal.ZERO
+                val sym = symbol.trim().uppercase()
+                if (sym.isEmpty()) return null
+                return MarketMover(symbol = sym, price = p, change = c, percentChange = pct)
+            }
+        }
+    }
+
+    @Serializable
+    private data class WatchlistCreatePayload(
+        val name: String,
+        val symbols: List<String>,
+    )
+
+    @Serializable
+    private data class WatchlistAddSymbolPayload(
+        val symbol: String,
+    )
+
+    override suspend fun fetchStockSnapshots(
+        symbols: List<String>,
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaStockSnapshot> {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return emptyMap()
+        val rawMap: Map<String, AlpacaSnapshotDto> = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.STOCK_SNAPSHOTS,
+            credentials = credentials,
+            queryParams = mapOf(
+                "symbols" to cleaned.joinToString(","),
+                "feed" to feed.queryValue,
+            ),
+        )
+        return rawMap.entries.associate { (sym, dto) ->
+            val key = sym.trim().uppercase()
+            key to dto.toDomain(key)
+        }
+    }
+
+    override suspend fun fetchMarketIndexQuotes(
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): List<MarketIndexQuote> {
+        val snapshots = fetchStockSnapshots(
+            symbols = MarketIndexQuote.DEFAULT_PROXIES.map { it.first },
+            feed = feed,
+            credentials = credentials,
+        )
+        return MarketIndexQuote.DEFAULT_PROXIES.map { (sym, title) ->
+            val snap = snapshots[sym]
+            MarketIndexQuote(
+                symbol = sym,
+                indexName = title,
+                price = snap?.effectivePrice,
+                prevClose = snap?.referenceClose,
+                change = snap?.change,
+                changePercent = snap?.changePercent,
+                session = snap?.session,
+                effectiveTimestampIso = snap?.updatedAtIso,
+                isFallbackSession = snap?.isFallbackSession ?: false,
+            )
+        }
+    }
+
+    override suspend fun fetchMostActiveMarketSymbols(
+        by: MarketMostActiveSort,
+        top: Int,
+        credentials: AlpacaCredentials,
+    ): List<MarketActiveSymbol> {
+        val resp: MostActivesResponseDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.MOST_ACTIVE_STOCKS,
+            credentials = credentials,
+            queryParams = mapOf(
+                "by" to by.rawValue,
+                "top" to top.coerceIn(1, 50).toString(),
+            ),
+        )
+        return resp.mostActives
+            .mapNotNull { item ->
+                val sym = item.symbol.trim().uppercase()
+                if (sym.isEmpty()) return@mapNotNull null
+                MarketActiveSymbol(
+                    symbol = sym,
+                    volume = parseJsonBigDecimal(item.volume),
+                    tradeCount = item.tradeCount,
+                )
+            }
+    }
+
+    override suspend fun fetchMarketOverview(
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): MarketOverview = coroutineScope {
+        val byTradesDeferred = async {
+            runCatching { fetchMostActiveMarketSymbols(MarketMostActiveSort.TRADES, 15, credentials) }
+                .getOrDefault(emptyList())
+        }
+        val byVolumeDeferred = async {
+            runCatching { fetchMostActiveMarketSymbols(MarketMostActiveSort.VOLUME, 15, credentials) }
+                .getOrDefault(emptyList())
+        }
+        val moversDeferred = async {
+            runCatching {
+                getDataJson<MarketMoversResponseDto>(
+                    path = VicuApiPaths.AlpacaMarketData.TOP_MARKET_MOVERS,
+                    credentials = credentials,
+                    queryParams = mapOf("market_type" to "stocks", "top" to "10"),
+                )
+            }.getOrNull()
+        }
+
+        val byTrades = byTradesDeferred.await()
+        val byVolume = byVolumeDeferred.await()
+        val movers = moversDeferred.await()
+
+        val activeSymbols = (byTrades.map { it.symbol } + byVolume.map { it.symbol } + FALLBACK_LEADER_SYMBOLS)
+            .distinct()
+            .take(30)
+        val snapshots = runCatching { fetchStockSnapshots(activeSymbols, feed, credentials) }
+            .getOrDefault(emptyMap())
+
+        val enrichedTrades = byTrades.map { item ->
+            val snap = snapshots[item.symbol]
+            item.copy(
+                lastPrice = snap?.effectivePrice ?: item.lastPrice,
+                changePercent = snap?.changePercent ?: item.changePercent,
+            )
+        }
+        val enrichedVolume = byVolume.map { item ->
+            val snap = snapshots[item.symbol]
+            item.copy(
+                lastPrice = snap?.effectivePrice ?: item.lastPrice,
+                changePercent = snap?.changePercent ?: item.changePercent,
+            )
+        }
+
+        MarketOverview(
+            feed = feed,
+            gainers = movers?.gainers.orEmpty().mapNotNull { it.toDomain() },
+            losers = movers?.losers.orEmpty().mapNotNull { it.toDomain() },
+            mostActivesByTrades = enrichedTrades,
+            mostActivesByVolume = enrichedVolume,
+            snapshotsBySymbol = snapshots,
+            fetchedAtEpochMillis = System.currentTimeMillis(),
+        )
+    }
+
+    override suspend fun fetchWatchlists(credentials: AlpacaCredentials): List<AlpacaWatchlist> = coroutineScope {
+        val summaries: List<AlpacaWatchlist> = getJson(
+            path = VicuApiPaths.AlpacaTrading.WATCHLISTS,
+            credentials = credentials,
+        )
+        if (summaries.isEmpty()) return@coroutineScope emptyList()
+        summaries.map { summary ->
+            async {
+                if (!summary.assets.isNullOrEmpty()) {
+                    summary
+                } else {
+                    fetchWatchlist(summary.id, credentials)
+                }
+            }
+        }.awaitAll()
+    }
+
+    override suspend fun fetchWatchlist(watchlistId: String, credentials: AlpacaCredentials): AlpacaWatchlist =
+        getJson(
+            path = VicuApiPaths.AlpacaTrading.watchlist(watchlistId),
+            credentials = credentials,
+        )
+
+    override suspend fun createWatchlist(
+        name: String,
+        symbols: List<String>,
+        credentials: AlpacaCredentials,
+    ): AlpacaWatchlist {
+        val payload = WatchlistCreatePayload(
+            name = name.trim(),
+            symbols = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct(),
+        )
+        return postJson(
+            path = VicuApiPaths.AlpacaTrading.WATCHLISTS,
+            bodyText = json.encodeToString(payload),
+            credentials = credentials,
+        )
+    }
+
+    override suspend fun updateWatchlist(
+        watchlistId: String,
+        name: String,
+        symbols: List<String>,
+        credentials: AlpacaCredentials,
+    ): AlpacaWatchlist {
+        val payload = WatchlistCreatePayload(
+            name = name.trim(),
+            symbols = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct(),
+        )
+        return putJson(
+            path = VicuApiPaths.AlpacaTrading.watchlist(watchlistId),
+            bodyText = json.encodeToString(payload),
+            credentials = credentials,
+        )
+    }
+
+    override suspend fun deleteWatchlist(watchlistId: String, credentials: AlpacaCredentials) {
+        val url = "${baseUrlProvider(credentials.environment).trimEnd('/')}/${VicuApiPaths.AlpacaTrading.watchlist(watchlistId)}"
+        val response = executeSafe {
+            httpClient.delete(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+            }
+        }
+        validateResponse(response)
+    }
+
+    override suspend fun addWatchlistSymbol(
+        watchlistId: String,
+        symbol: String,
+        credentials: AlpacaCredentials,
+    ): AlpacaWatchlist {
+        val payload = WatchlistAddSymbolPayload(symbol = symbol.trim().uppercase())
+        return postJson(
+            path = VicuApiPaths.AlpacaTrading.watchlist(watchlistId),
+            bodyText = json.encodeToString(payload),
+            credentials = credentials,
+        )
+    }
+
+    override suspend fun removeWatchlistSymbol(
+        watchlistId: String,
+        symbol: String,
+        credentials: AlpacaCredentials,
+    ): AlpacaWatchlist {
+        val url = "${baseUrlProvider(credentials.environment).trimEnd('/')}/${VicuApiPaths.AlpacaTrading.watchlistSymbol(watchlistId, symbol.trim().uppercase())}"
+        val response = executeSafe {
+            httpClient.delete(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+            }
+        }
+        val bytes = validateResponse(response)
+        return json.decodeFromString(bytes.toString(Charsets.UTF_8))
+    }
+
+    private suspend inline fun <reified T> getDataJson(
+        path: String,
+        credentials: AlpacaCredentials,
+        queryParams: Map<String, String> = emptyMap(),
+    ): T {
+        val base = dataBaseUrlProvider(credentials.environment).trimEnd('/')
+        val url = "$base/${path.trimStart('/')}"
+        val response = executeSafe {
+            httpClient.get(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+                queryParams.forEach { (k, v) -> parameter(k, v) }
+            }
+        }
+        val bytes = validateResponse(response)
+        val text = bytes.toString(Charsets.UTF_8)
+        return try {
+            json.decodeFromString(text)
+        } catch (err: Throwable) {
+            throw ApiClientError.DecodingFailed(T::class.simpleName ?: "Unknown", err.message ?: "decode error")
+        }
+    }
+
+    private suspend inline fun <reified T> postJson(
+        path: String,
+        bodyText: String,
+        credentials: AlpacaCredentials,
+    ): T {
+        val base = baseUrlProvider(credentials.environment).trimEnd('/')
+        val url = "$base/${path.trimStart('/')}"
+        val response = executeSafe {
+            httpClient.post(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+                contentType(ContentType.Application.Json)
+                setBody(bodyText)
+            }
+        }
+        val bytes = validateResponse(response)
+        return try {
+            json.decodeFromString(bytes.toString(Charsets.UTF_8))
+        } catch (err: Throwable) {
+            throw ApiClientError.DecodingFailed(T::class.simpleName ?: "Unknown", err.message ?: "decode error")
+        }
+    }
+
+    private suspend inline fun <reified T> putJson(
+        path: String,
+        bodyText: String,
+        credentials: AlpacaCredentials,
+    ): T {
+        val base = baseUrlProvider(credentials.environment).trimEnd('/')
+        val url = "$base/${path.trimStart('/')}"
+        val response = executeSafe {
+            httpClient.put(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+                contentType(ContentType.Application.Json)
+                setBody(bodyText)
+            }
+        }
+        val bytes = validateResponse(response)
+        return try {
+            json.decodeFromString(bytes.toString(Charsets.UTF_8))
+        } catch (err: Throwable) {
+            throw ApiClientError.DecodingFailed(T::class.simpleName ?: "Unknown", err.message ?: "decode error")
+        }
+    }
+
+    private companion object {
+        private val FALLBACK_LEADER_SYMBOLS = listOf(
+            "SPY", "QQQ", "DIA", "NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA", "AMD", "PLTR",
+        )
+
+        fun parseJsonBigDecimal(element: JsonElement?): BigDecimal? =
+            (element as? JsonPrimitive)?.content?.let { BigDecimalMath.parseFinite(it) }
     }
 
     private suspend inline fun <reified T> getJson(

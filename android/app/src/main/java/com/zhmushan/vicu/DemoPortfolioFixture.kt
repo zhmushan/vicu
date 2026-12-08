@@ -1,7 +1,10 @@
 package com.zhmushan.vicu
 
 import com.zhmushan.vicu.core.model.AlpacaAccount
+import com.zhmushan.vicu.core.model.AlpacaAccountActivity
+import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import java.math.BigDecimal
 
 /**
  * Deterministic read-only demo portfolio used when evaluators inspect the UI without live keys.
@@ -110,6 +113,115 @@ object DemoPortfolioFixture {
             costBasis = "5268.00",
             unrealizedPl = "-108.75",
             unrealizedPlpc = "-0.0206",
+        ),
+    )
+
+    val recentOrders: List<AlpacaOrder> = listOf(
+        AlpacaOrder(
+            id = "demo-order-1",
+            symbol = "NVDA",
+            assetClass = "us_equity",
+            quantity = "15",
+            filledQuantity = "0",
+            orderType = "limit",
+            side = "buy",
+            type = "limit",
+            limitPrice = "138.00",
+            timeInForce = "day",
+            status = "accepted",
+            submittedAt = "2026-04-02T14:15:00Z",
+        ),
+        AlpacaOrder(
+            id = "demo-order-2",
+            symbol = "AAPL",
+            assetClass = "us_equity",
+            quantity = "10",
+            filledQuantity = "10",
+            filledAveragePrice = "241.80",
+            orderType = "market",
+            side = "buy",
+            type = "market",
+            timeInForce = "day",
+            status = "filled",
+            submittedAt = "2026-04-01T15:04:00Z",
+            filledAt = "2026-04-01T15:04:02Z",
+        ),
+        AlpacaOrder(
+            id = "demo-order-3",
+            symbol = "QQQ",
+            assetClass = "us_equity",
+            quantity = "8",
+            filledQuantity = "8",
+            filledAveragePrice = "520.50",
+            orderType = "limit",
+            side = "buy",
+            type = "limit",
+            limitPrice = "521.00",
+            timeInForce = "day",
+            status = "filled",
+            submittedAt = "2026-03-31T14:40:00Z",
+            filledAt = "2026-03-31T14:42:10Z",
+        ),
+        AlpacaOrder(
+            id = "demo-order-4",
+            symbol = "PLTR",
+            assetClass = "us_equity",
+            quantity = "25",
+            filledQuantity = "0",
+            orderType = "limit",
+            side = "buy",
+            type = "limit",
+            limitPrice = "82.50",
+            timeInForce = "day",
+            status = "canceled",
+            submittedAt = "2026-03-29T18:12:00Z",
+        ),
+    )
+
+    val accountActivities: List<AlpacaAccountActivity> = listOf(
+        AlpacaAccountActivity(
+            id = "demo-act-1",
+            activityType = "FILL",
+            transactionTime = "2026-04-01T15:04:02Z",
+            symbol = "AAPL",
+            qty = BigDecimal("10"),
+            price = BigDecimal("241.80"),
+            side = "buy",
+            netAmount = BigDecimal("-2418.00"),
+            orderId = "demo-order-2",
+        ),
+        AlpacaAccountActivity(
+            id = "demo-act-2",
+            activityType = "DIV",
+            transactionTime = "2026-03-31T12:00:00Z",
+            symbol = "QQQ",
+            netAmount = BigDecimal("34.80"),
+            description = "Quarterly ETF dividend distribution",
+        ),
+        AlpacaAccountActivity(
+            id = "demo-act-3",
+            activityType = "FILL",
+            transactionTime = "2026-03-31T14:42:10Z",
+            symbol = "QQQ",
+            qty = BigDecimal("8"),
+            price = BigDecimal("520.50"),
+            side = "buy",
+            netAmount = BigDecimal("-4164.00"),
+            orderId = "demo-order-3",
+        ),
+        AlpacaAccountActivity(
+            id = "demo-act-4",
+            activityType = "CSD",
+            date = "2026-03-24",
+            netAmount = BigDecimal("25000.00"),
+            description = "ACH Cash Deposit settled",
+        ),
+        AlpacaAccountActivity(
+            id = "demo-act-5",
+            activityType = "FEE",
+            date = "2026-03-28",
+            netAmount = BigDecimal("-1.15"),
+            description = "Regulatory clearing & TAF fees",
         ),
     )
 }

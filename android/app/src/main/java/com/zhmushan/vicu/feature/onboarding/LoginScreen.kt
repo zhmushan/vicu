@@ -60,6 +60,7 @@ import com.zhmushan.vicu.core.designsystem.VicuMetricRow
 import com.zhmushan.vicu.core.designsystem.VicuPrimaryButton
 import com.zhmushan.vicu.core.designsystem.VicuSecondaryButton
 import com.zhmushan.vicu.core.designsystem.VicuSegmentedControl
+import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.model.TradeEnvironment
 
@@ -114,17 +115,21 @@ fun LoginScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.pageBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = spacing.pageHorizontal, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .background(colors.pageBackground),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.pageHorizontal, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         if (canNavigateBack) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -354,7 +359,7 @@ fun LoginScreen(
             )
 
             Text(
-                text = resources.getString(R.string.alpaca_onboarding_keychain_note),
+                text = resources.getString(R.string.android_auth_keystore_note),
                 style = typography.caption,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
@@ -370,6 +375,8 @@ fun LoginScreen(
             onClick = onEnterDemo,
         )
         Spacer(modifier = Modifier.height(12.dp))
+        }
+        VicuStatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 

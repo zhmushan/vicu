@@ -47,4 +47,15 @@ class AndroidPhase1AppTest {
         }
         assertEquals(0, acc.longMarketValueDecimal!!.compareTo(sumPositions))
     }
+
+    @Test
+    fun `demo market and order fixtures populate valid Phase 2A datasets`() {
+        assertTrue(DemoPortfolioFixture.recentOrders.isNotEmpty())
+        assertTrue(DemoPortfolioFixture.accountActivities.isNotEmpty())
+        assertEquals(8, DemoMarketFixture.themes.size)
+        assertEquals((1..8).toList(), DemoMarketFixture.themes.mapNotNull { it.heat?.rank })
+        assertEquals(3, DemoMarketFixture.indexQuotes.size)
+        assertEquals(10, DemoMarketFixture.marketTemperature.validHistory.size)
+        assertEquals(2, DemoMarketFixture.defaultWatchlists.size)
+    }
 }

@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import com.zhmushan.vicu.core.designsystem.VicuSheetActionButton
 import com.zhmushan.vicu.core.designsystem.VicuSheetInfoCard
 import com.zhmushan.vicu.core.designsystem.VicuSheetInfoItem
 import com.zhmushan.vicu.core.designsystem.VicuSheetWarningNote
+import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
 import com.zhmushan.vicu.core.designsystem.vicuFloatingBarContentPadding
@@ -76,13 +78,16 @@ fun MoreSettingsScreen(
             resources.getString(R.string.alpaca_account_status_not_configured)
     }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.pageBackground),
-        contentPadding = vicuFloatingBarContentPadding(),
-        verticalArrangement = Arrangement.spacedBy(spacing.group),
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = vicuFloatingBarContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(spacing.group),
+        ) {
         item {
             Spacer(modifier = Modifier.statusBarsPadding())
             Text(
@@ -235,7 +240,7 @@ fun MoreSettingsScreen(
                 VicuCardDivider()
                 VicuMetricRow(
                     label = resources.getString(R.string.settings_version),
-                    value = "0.2.0-phase1",
+                    value = resources.getString(R.string.android_app_version_phase2a),
                     isMonospaced = true,
                 )
             }
@@ -307,5 +312,7 @@ fun MoreSettingsScreen(
                 onClick = { showSignOutSheet = false },
             )
         }
+    }
+        VicuStatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 }

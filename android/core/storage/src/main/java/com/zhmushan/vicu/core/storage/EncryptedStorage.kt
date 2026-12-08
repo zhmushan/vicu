@@ -9,6 +9,8 @@ import com.zhmushan.vicu.core.model.AppLanguage
 import com.zhmushan.vicu.core.model.MarketDataSourcePreference
 import com.zhmushan.vicu.core.model.TradeEnvironment
 import com.zhmushan.vicu.core.model.VicuSession
+import com.zhmushan.vicu.core.model.WatchlistChangeDisplay
+import com.zhmushan.vicu.core.model.WatchlistSortOrder
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -362,12 +364,59 @@ class AppPreferencesStore(context: Context) {
             .apply()
     }
 
+    var watchlistSortOrder: WatchlistSortOrder
+        get() {
+            val raw = prefs.getString(KEY_WATCHLIST_SORT, null)
+            return WatchlistSortOrder.entries.firstOrNull { it.name == raw } ?: WatchlistSortOrder.CUSTOM
+        }
+        set(value) = prefs.edit().putString(KEY_WATCHLIST_SORT, value.name).apply()
+
+    var watchlistChangeDisplay: WatchlistChangeDisplay
+        get() {
+            val raw = prefs.getString(KEY_WATCHLIST_CHANGE_DISPLAY, null)
+            return WatchlistChangeDisplay.entries.firstOrNull { it.name == raw }
+                ?: WatchlistChangeDisplay.PERCENT
+        }
+        set(value) = prefs.edit().putString(KEY_WATCHLIST_CHANGE_DISPLAY, value.name).apply()
+
+    var marketsSegmentRaw: String
+        get() = prefs.getString(KEY_MARKETS_SEGMENT, "discover") ?: "discover"
+        set(value) = prefs.edit().putString(KEY_MARKETS_SEGMENT, value).apply()
+
+    fun getRecentSearchSymbols(scopeKey: String): List<String> {
+        val raw = prefs.getString(recentSearchKey(scopeKey), null) ?: return emptyList()
+        return raw.split(',')
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_RECENT_SEARCHES)
+    }
+
+    fun addRecentSearchSymbol(scopeKey: String, symbol: String): List<String> {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return getRecentSearchSymbols(scopeKey)
+        val updated = (listOf(normalized) + getRecentSearchSymbols(scopeKey).filterNot { it == normalized })
+            .take(MAX_RECENT_SEARCHES)
+        prefs.edit().putString(recentSearchKey(scopeKey), updated.joinToString(",")).apply()
+        return updated
+    }
+
+    fun clearRecentSearchSymbols(scopeKey: String) {
+        prefs.edit().remove(recentSearchKey(scopeKey)).apply()
+    }
+
+    private fun recentSearchKey(scopeKey: String): String = "recent_search_${scopeKey.trim().lowercase()}"
+
     private companion object {
         const val KEY_APPEARANCE = "appearance_mode"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_ENV = "trade_environment"
         const val KEY_MARKET_DATA_SOURCE = "market_data_source"
         const val KEY_DEMO_MODE = "demo_mode"
+        const val KEY_WATCHLIST_SORT = "watchlist_sort_order"
+        const val KEY_WATCHLIST_CHANGE_DISPLAY = "watchlist_change_display"
+        const val KEY_MARKETS_SEGMENT = "markets_segment"
+        const val MAX_RECENT_SEARCHES = 10
     }
 }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android-specific Phase 1 strings kept separate from auto-exported strings.xml -->
+    <!-- Android-specific strings kept separate from auto-exported strings.xml -->
     <string name="android_demo_preview_action">预览本地演示组合</string>
     <string name="android_demo_banner">演示预览模式 · 只读本地示例数据</string>
     <string name="android_demo_badge">演示</string>
@@ -16,6 +16,7 @@
     <string name="android_auth_security_value">Keystore P-256 · %1$s</string>
     <string name="android_auth_key_id_invalid">请输入有效的 Alpaca API Key ID（至少 8 位且不含空格）。</string>
     <string name="android_auth_secret_key_invalid">请输入有效的 Alpaca Secret Key（至少 16 位且不含空格）。</string>
+    <string name="android_auth_keystore_note">仅加密存储在 Android Keystore 本地。</string>
 
     <string name="android_home_disconnected_title">连接你的券商账户</string>
     <string name="android_home_disconnected_message">使用 Alpaca OAuth 登录或直连 API Key，实时查看账户净值、购买力与持仓明细。</string>
@@ -24,13 +25,47 @@
     <string name="android_home_day_change_label">今日</string>
     <string name="android_home_positions_all">全部</string>
     <string name="android_home_shares_format">%1$s 股</string>
+    <string name="android_home_sort_default">默认排序</string>
+    <string name="android_home_sort_value">按市值</string>
+    <string name="android_home_sort_pl">按盈亏</string>
+    <string name="android_home_sort_pl_pct">按收益率</string>
+    <string name="android_home_sort_symbol">代码 A–Z</string>
+    <string name="android_home_allocation_title">资产分布</string>
+    <string name="android_home_watchlists_subtitle">管理多自选列表与实时报价</string>
+    <string name="android_home_activity_unavailable">账户活动明细当前支持 API Key 直连模式与演示预览模式。</string>
 
-    <string name="android_markets_phase2_title">市场行情 · Phase 2 接入</string>
-    <string name="android_markets_phase2_body">美股分时段时钟、指数代理 ETF（SPY / QQQ / DIA）、自选列表与 Compose Canvas 金融图表将于 Phase 2 上线。</string>
     <string name="android_markets_session_label">美股交易时段</string>
     <string name="android_markets_session_hint">常规与盘前盘后协议已就绪</string>
-    <string name="android_orders_phase2_title">委托订单与交易 · Phase 2 接入</string>
-    <string name="android_orders_phase2_body">现金优先 OrderDraft 校验与 VICU-SIG-V1 交易 RPC 已在核心底座就绪，交互式下单与撤改单将于 Phase 2 开放。</string>
+    <string name="android_markets_index_sp500_short">标普</string>
+    <string name="android_markets_index_ndx_short">纳指</string>
+    <string name="android_markets_index_dow_short">道指</string>
+    <string name="android_markets_pulse_phase3a_hint">完整 AI 市场脉搏与行情副驾将于 Phase 3A 开放。</string>
+    <string name="android_markets_theme_brief_phase3a_hint">AI 主题简报完整解读与信源溯源将于 Phase 3A 开放。</string>
+    <string name="android_markets_temperature_score_label">市场热度分</string>
+    <string name="android_markets_heat_score_format">热度评分 %1$s / 100</string>
+    <string name="android_markets_stream_live">WS 实时流</string>
+    <string name="android_markets_stream_polling">REST 轮询</string>
+
+    <string name="android_search_etf_tag">ETF</string>
+    <string name="android_search_trades_unit">笔成交</string>
+    <string name="android_search_volume_unit">成交量</string>
+    <string name="android_search_themes_section">匹配投资主题</string>
+    <string name="android_search_watchlist_added_format">已将 %1$s 加入自选</string>
+    <string name="android_search_watchlist_removed_format">已将 %1$s 移出自选</string>
+
+    <string name="android_watchlists_change_percent_label">%</string>
+    <string name="android_watchlists_change_amount_label">$</string>
+    <string name="android_watchlists_move_up">上移</string>
+    <string name="android_watchlists_move_down">下移</string>
+    <string name="android_watchlists_selected_count_format">已选 %1$d 项</string>
+    <string name="android_watchlists_local_fallback_badge">本地同步</string>
+
+    <string name="android_asset_phase2b_title">Compose Canvas 行情图表与交易 · Phase 2B</string>
+    <string name="android_asset_phase2b_body">交互式分时/K 线画布、十字光标手势仲裁、下单键盘与 FIFO 盈亏将于 Phase 2B–2C 上线。</string>
+    <string name="android_asset_favorite_label">自选</string>
+
+    <string name="android_orders_phase2_title">委托订单与交易 · Phase 2C 接入</string>
+    <string name="android_orders_phase2_body">现金优先 OrderDraft 校验与 VICU-SIG-V1 交易 RPC 已在核心底座就绪，交互式下单与撤改单将于 Phase 2C 开放。</string>
     <string name="android_orders_filter_open">挂单中</string>
     <string name="android_orders_filter_closed">已完结</string>
 
@@ -51,4 +86,5 @@
     <string name="android_more_sign_out_scope_cache">Room WAL 组合缓存</string>
     <string name="android_more_sign_out_scope_action_wipe">立即清除</string>
     <string name="android_more_sign_out_confirm_cta">登出并擦除设备密钥</string>
+    <string name="android_app_version_phase2a">0.3.0-phase2a</string>
 </resources>

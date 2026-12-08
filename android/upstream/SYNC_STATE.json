@@ -20,11 +20,11 @@
     "android/upstream/vectors/request_signing_vectors.json"
   ],
   "module_coverage": {
-    ":core:model": "phase1_complete",
-    ":core:designsystem": "phase1_complete",
-    ":core:network": "phase1_complete",
-    ":core:storage": "phase1_complete",
+    ":core:model": "phase2a_complete",
+    ":core:designsystem": "phase2a_complete",
+    ":core:network": "phase2a_complete",
+    ":core:storage": "phase2a_complete",
     ":core:charts": "phase0_scaffold",
-    ":app": "phase1_auth_and_home"
+    ":app": "phase2a_home_markets_search_watchlists"
   }
 }

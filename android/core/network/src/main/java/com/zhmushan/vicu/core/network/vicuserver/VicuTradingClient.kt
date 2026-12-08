@@ -7,6 +7,8 @@ import com.zhmushan.vicu.core.model.AlpacaClock
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaWatchlist
+import com.zhmushan.vicu.core.model.AlpacaWatchlistAsset
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.BrokerProvider
 import com.zhmushan.vicu.core.model.OrderDraft
@@ -49,6 +51,13 @@ interface VicuTradingService {
     suspend fun listOrders(target: VicuAccountTargetDto, status: String = "all", limit: Int = 500): List<AlpacaOrder>
     suspend fun placeOrder(target: VicuAccountTargetDto, draft: OrderDraft, clientOrderId: String? = null): AlpacaOrder
     suspend fun cancelOrder(target: VicuAccountTargetDto, orderId: String)
+    suspend fun listWatchlists(target: VicuAccountTargetDto): List<AlpacaWatchlist>
+    suspend fun getWatchlist(target: VicuAccountTargetDto, watchlistId: String): AlpacaWatchlist
+    suspend fun createWatchlist(target: VicuAccountTargetDto, name: String, symbols: List<String>): AlpacaWatchlist
+    suspend fun updateWatchlist(target: VicuAccountTargetDto, watchlistId: String, name: String, symbols: List<String>): AlpacaWatchlist
+    suspend fun deleteWatchlist(target: VicuAccountTargetDto, watchlistId: String)
+    suspend fun addWatchlistSymbol(target: VicuAccountTargetDto, watchlistId: String, symbol: String): AlpacaWatchlist
+    suspend fun removeWatchlistSymbol(target: VicuAccountTargetDto, watchlistId: String, symbol: String): AlpacaWatchlist
 }
 
 @Serializable
@@ -658,6 +667,181 @@ class VicuTradingClient(
             body = CancelOrderRequestDto(target, orderId),
             target = target,
         )
+    }
+
+    @Serializable
+    private data class VicuWatchlistAssetDto(
+        val id: String? = null,
+        val assetClass: String? = null,
+        val exchange: String? = null,
+        val symbol: String = "",
+        val name: String? = null,
+        val status: String? = null,
+        val tradable: Boolean? = null,
+        val marginable: Boolean? = null,
+        val shortable: Boolean? = null,
+        val easyToBorrow: Boolean? = null,
+        val fractionable: Boolean? = null,
+    ) {
+        fun toDomain(): AlpacaWatchlistAsset = AlpacaWatchlistAsset(
+            id = id,
+            assetClass = assetClass,
+            exchange = exchange,
+            symbol = symbol.trim().uppercase(),
+            name = name,
+            status = status,
+            tradable = tradable,
+            marginable = marginable,
+            shortable = shortable,
+            easyToBorrow = easyToBorrow,
+            fractionable = fractionable,
+        )
+    }
+
+    @Serializable
+    private data class VicuWatchlistDto(
+        val id: String = "",
+        val accountId: String? = null,
+        val name: String = "",
+        val createdAt: String? = null,
+        val updatedAt: String? = null,
+        val assets: List<VicuWatchlistAssetDto> = emptyList(),
+        val symbols: List<String> = emptyList(),
+    ) {
+        fun toDomain(): AlpacaWatchlist {
+            val resolvedAssets = if (assets.isNotEmpty()) {
+                assets.map { it.toDomain() }.filter { it.symbol.isNotEmpty() }
+            } else {
+                symbols.map { AlpacaWatchlistAsset(symbol = it.trim().uppercase()) }.filter { it.symbol.isNotEmpty() }
+            }
+            return AlpacaWatchlist(
+                id = id,
+                accountId = accountId,
+                name = name,
+                createdAt = createdAt,
+                updatedAt = updatedAt,
+                assets = resolvedAssets,
+            )
+        }
+    }
+
+    @Serializable
+    private data class WatchlistIdRequestDto(
+        val target: VicuAccountTargetDto,
+        val watchlistId: String,
+    )
+
+    @Serializable
+    private data class CreateWatchlistRequestDto(
+        val target: VicuAccountTargetDto,
+        val name: String,
+        val symbols: List<String>,
+    )
+
+    @Serializable
+    private data class UpdateWatchlistRequestDto(
+        val target: VicuAccountTargetDto,
+        val watchlistId: String,
+        val name: String,
+        val symbols: List<String>,
+    )
+
+    @Serializable
+    private data class WatchlistSymbolRequestDto(
+        val target: VicuAccountTargetDto,
+        val watchlistId: String,
+        val symbol: String,
+    )
+
+    @Serializable
+    private data class ListWatchlistsResponseDto(
+        val watchlists: List<VicuWatchlistDto> = emptyList(),
+    )
+
+    @Serializable
+    private data class WatchlistEnvelopeResponseDto(
+        val watchlist: VicuWatchlistDto? = null,
+    )
+
+    override suspend fun listWatchlists(target: VicuAccountTargetDto): List<AlpacaWatchlist> {
+        val response: ListWatchlistsResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.LIST_WATCHLISTS,
+            body = TargetOnlyRequestDto(target),
+            target = target,
+        )
+        return response.watchlists.map { it.toDomain() }.filter { it.id.isNotEmpty() }
+    }
+
+    override suspend fun getWatchlist(target: VicuAccountTargetDto, watchlistId: String): AlpacaWatchlist {
+        val response: WatchlistEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.GET_WATCHLIST,
+            body = WatchlistIdRequestDto(target, watchlistId.trim()),
+            target = target,
+        )
+        return (response.watchlist ?: throw ApiClientError.InvalidResponse).toDomain()
+    }
+
+    override suspend fun createWatchlist(
+        target: VicuAccountTargetDto,
+        name: String,
+        symbols: List<String>,
+    ): AlpacaWatchlist {
+        val cleanSymbols = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        val response: WatchlistEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.CREATE_WATCHLIST,
+            body = CreateWatchlistRequestDto(target, name.trim(), cleanSymbols),
+            target = target,
+        )
+        return (response.watchlist ?: throw ApiClientError.InvalidResponse).toDomain()
+    }
+
+    override suspend fun updateWatchlist(
+        target: VicuAccountTargetDto,
+        watchlistId: String,
+        name: String,
+        symbols: List<String>,
+    ): AlpacaWatchlist {
+        val cleanSymbols = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        val response: WatchlistEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.UPDATE_WATCHLIST,
+            body = UpdateWatchlistRequestDto(target, watchlistId.trim(), name.trim(), cleanSymbols),
+            target = target,
+        )
+        return (response.watchlist ?: throw ApiClientError.InvalidResponse).toDomain()
+    }
+
+    override suspend fun deleteWatchlist(target: VicuAccountTargetDto, watchlistId: String) {
+        sendTradingRpc<WatchlistIdRequestDto, EmptyResponse>(
+            path = VicuApiPaths.Trading.DELETE_WATCHLIST,
+            body = WatchlistIdRequestDto(target, watchlistId.trim()),
+            target = target,
+        )
+    }
+
+    override suspend fun addWatchlistSymbol(
+        target: VicuAccountTargetDto,
+        watchlistId: String,
+        symbol: String,
+    ): AlpacaWatchlist {
+        val response: WatchlistEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.ADD_WATCHLIST_SYMBOL,
+            body = WatchlistSymbolRequestDto(target, watchlistId.trim(), symbol.trim().uppercase()),
+            target = target,
+        )
+        return (response.watchlist ?: throw ApiClientError.InvalidResponse).toDomain()
+    }
+
+    override suspend fun removeWatchlistSymbol(
+        target: VicuAccountTargetDto,
+        watchlistId: String,
+        symbol: String,
+    ): AlpacaWatchlist {
+        val response: WatchlistEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.REMOVE_WATCHLIST_SYMBOL,
+            body = WatchlistSymbolRequestDto(target, watchlistId.trim(), symbol.trim().uppercase()),
+            target = target,
+        )
+        return (response.watchlist ?: throw ApiClientError.InvalidResponse).toDomain()
     }
 
     private suspend inline fun <reified Req, reified Res> sendTradingRpc(

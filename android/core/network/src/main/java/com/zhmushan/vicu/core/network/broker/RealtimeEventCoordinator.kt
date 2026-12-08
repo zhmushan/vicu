@@ -1,0 +1,114 @@
+package com.zhmushan.vicu.core.network.broker
+
+import com.zhmushan.vicu.core.model.ActiveAccountContext
+import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
+import com.zhmushan.vicu.core.model.AlpacaRealtimeChannel
+import com.zhmushan.vicu.core.model.BrokerExecutionRoute
+import com.zhmushan.vicu.core.model.ThemeDetailFrame
+import com.zhmushan.vicu.core.model.ThemeQuotesFrame
+import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
+import com.zhmushan.vicu.core.network.alpaca.AlpacaStockStreamClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Coordinates lifecycle, authentication resets, and account-context transitions for both
+ * [VicuMarketStreamClient] (`/ws/v1/market/quotes`) and [AlpacaStockStreamClient].
+ * Mirrors upstream `Services/Realtime/RealtimeEventCoordinator.swift`.
+ */
+class RealtimeEventCoordinator(
+    private val vicuMarketStream: VicuMarketStreamClient,
+    private val alpacaStockStream: AlpacaStockStreamClient,
+) {
+    val vicuConnectionState: StateFlow<VicuMarketStreamState>
+        get() = vicuMarketStream.connectionState
+
+    val quoteUpdates: SharedFlow<VicuLiveQuoteUpdate>
+        get() = vicuMarketStream.quoteUpdates
+
+    val themeQuotesFrames: SharedFlow<ThemeQuotesFrame>
+        get() = vicuMarketStream.themeQuotesFrames
+
+    val themeDetailFrames: SharedFlow<ThemeDetailFrame>
+        get() = vicuMarketStream.themeDetailFrames
+
+    fun setForegroundActive(active: Boolean) {
+        vicuMarketStream.setForegroundActive(active)
+        alpacaStockStream.setForegroundActive(active)
+    }
+
+    fun onAccountContextChanged(
+        context: ActiveAccountContext?,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+    ) {
+        if (context == null) {
+            alpacaStockStream.configure(null, feed)
+            vicuMarketStream.disconnectAll(clearSubscriptions = true)
+            return
+        }
+        when (val route = context.route) {
+            is BrokerExecutionRoute.Direct -> alpacaStockStream.configure(route.credentials, feed)
+            is BrokerExecutionRoute.VicuManaged -> alpacaStockStream.configure(null, feed)
+        }
+    }
+
+    fun onVicuSessionRefreshed() {
+        vicuMarketStream.resetAuthAndReconnect()
+    }
+
+    fun subscribeQuoteSymbols(symbols: Collection<String>) {
+        vicuMarketStream.subscribeSymbols(symbols)
+    }
+
+    fun unsubscribeQuoteSymbols(symbols: Collection<String>) {
+        vicuMarketStream.unsubscribeSymbols(symbols)
+    }
+
+    fun subscribeThemesCatalog() {
+        vicuMarketStream.subscribeTopic(VicuMarketStreamClient.TOPIC_THEMES)
+    }
+
+    fun unsubscribeThemesCatalog() {
+        vicuMarketStream.unsubscribeTopic(VicuMarketStreamClient.TOPIC_THEMES)
+    }
+
+    fun subscribeThemeDetail(slug: String) {
+        val clean = slug.trim()
+        if (clean.isNotEmpty()) {
+            vicuMarketStream.subscribeTopic("${VicuMarketStreamClient.TOPIC_THEME_PREFIX}$clean")
+        }
+    }
+
+    fun unsubscribeThemeDetail(slug: String) {
+        val clean = slug.trim()
+        if (clean.isNotEmpty()) {
+            vicuMarketStream.unsubscribeTopic("${VicuMarketStreamClient.TOPIC_THEME_PREFIX}$clean")
+        }
+    }
+
+    fun subscribeDirectAsset(symbol: String) {
+        alpacaStockStream.subscribe(
+            symbol,
+            setOf(
+                AlpacaRealtimeChannel.Trades,
+                AlpacaRealtimeChannel.Quotes,
+                AlpacaRealtimeChannel.MinuteBars,
+                AlpacaRealtimeChannel.Statuses,
+            ),
+        )
+    }
+
+    fun unsubscribeDirectAsset(symbol: String) {
+        alpacaStockStream.unsubscribe(
+            symbol,
+            setOf(
+                AlpacaRealtimeChannel.Trades,
+                AlpacaRealtimeChannel.Quotes,
+                AlpacaRealtimeChannel.MinuteBars,
+                AlpacaRealtimeChannel.Statuses,
+            ),
+        )
+    }
+}

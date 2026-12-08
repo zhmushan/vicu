@@ -23,7 +23,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -328,5 +331,24 @@ object VicuProtoJson {
     fun nonEmptyString(raw: String?): String? {
         val trimmed = raw?.trim() ?: return null
         return trimmed.ifEmpty { null }
+    }
+
+    fun decodeProtoBigDecimal(element: JsonElement?): BigDecimal? {
+        val primitive = element as? JsonPrimitive ?: return null
+        return com.zhmushan.vicu.core.model.BigDecimalMath.parseFinite(primitive.content)
+    }
+
+    fun decodeProtoLong(element: JsonElement?): Long? {
+        val primitive = element as? JsonPrimitive ?: return null
+        val content = primitive.content.trim()
+        if (content.isEmpty()) return null
+        return content.toLongOrNull() ?: decodeProtoBigDecimal(primitive)?.toLong()
+    }
+
+    fun decodeProtoInt(element: JsonElement?): Int? {
+        val primitive = element as? JsonPrimitive ?: return null
+        val content = primitive.content.trim()
+        if (content.isEmpty()) return null
+        return content.toIntOrNull() ?: decodeProtoBigDecimal(primitive)?.toInt()
     }
 }

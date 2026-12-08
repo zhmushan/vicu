@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -342,5 +344,31 @@ fun VicuGlassPillBar(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
+    )
+}
+
+/**
+ * Lightweight edge-to-edge top status bar scrim (`pageBackground` fade-out) preventing scrolling
+ * card text from overlapping system clock/battery icons in both Light and Dark themes.
+ */
+@Composable
+fun VicuStatusBarScrim(
+    modifier: Modifier = Modifier,
+    baseColor: Color = VicuTheme.colors.pageBackground,
+) {
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scrimHeight = statusBarHeight + 20.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(scrimHeight)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to baseColor.copy(alpha = 0.96f),
+                    0.58f to baseColor.copy(alpha = 0.88f),
+                    0.84f to baseColor.copy(alpha = 0.42f),
+                    1.0f to Color.Transparent,
+                ),
+            ),
     )
 }

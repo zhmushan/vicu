@@ -4,17 +4,34 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import com.zhmushan.vicu.core.model.WatchlistChangeDisplay
+import com.zhmushan.vicu.core.model.WatchlistSortOrder
 import com.zhmushan.vicu.core.network.VicuEndpoints
 import com.zhmushan.vicu.core.network.alpaca.AlpacaClient
 import com.zhmushan.vicu.core.network.alpaca.AlpacaService
+import com.zhmushan.vicu.core.network.alpaca.AlpacaStockStreamClient
 import com.zhmushan.vicu.core.network.broker.BrokerGateway
+import com.zhmushan.vicu.core.network.broker.DefaultMarketsGateway
+import com.zhmushan.vicu.core.network.broker.MarketsGateway
+import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
 import com.zhmushan.vicu.core.network.broker.RoutingBrokerGateway
+import com.zhmushan.vicu.core.network.broker.RoutingWatchlistsGateway
+import com.zhmushan.vicu.core.network.broker.WatchlistsGateway
 import com.zhmushan.vicu.core.network.signing.VicuRequestSigner
 import com.zhmushan.vicu.core.network.signing.VicuSigningClock
 import com.zhmushan.vicu.core.network.vicuserver.VicuAuthClient
 import com.zhmushan.vicu.core.network.vicuserver.VicuAuthService
+import com.zhmushan.vicu.core.network.vicuserver.VicuCompanyClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuCompanyService
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketIntelligenceClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketIntelligenceService
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketService
+import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamClient
 import com.zhmushan.vicu.core.network.vicuserver.VicuServerClient
 import com.zhmushan.vicu.core.network.vicuserver.VicuSessionCoordinator
+import com.zhmushan.vicu.core.network.vicuserver.VicuThemeClient
+import com.zhmushan.vicu.core.network.vicuserver.VicuThemeService
 import com.zhmushan.vicu.core.network.vicuserver.VicuTradingClient
 import com.zhmushan.vicu.core.network.vicuserver.VicuTradingService
 import com.zhmushan.vicu.core.storage.AndroidKeystoreDeviceKeyStore
@@ -25,8 +42,10 @@ import com.zhmushan.vicu.core.storage.EncryptedCredentialStore
 import com.zhmushan.vicu.core.storage.EncryptedVicuSessionStore
 import com.zhmushan.vicu.core.storage.KeystoreAesGcmCipher
 import com.zhmushan.vicu.core.storage.VicuSessionStore
+import com.zhmushan.vicu.core.storage.cache.MarketCacheStore
 import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
-import com.zhmushan.vicu.core.storage.cache.RoomPortfolioCacheStore
+import com.zhmushan.vicu.core.storage.cache.VicuCacheStores
+import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
 
 class VicuAppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -40,7 +59,11 @@ class VicuAppContainer(context: Context) {
     val credentialStore: CredentialStore = EncryptedCredentialStore(appContext, aesCipher)
     val sessionStore: VicuSessionStore = EncryptedVicuSessionStore(appContext, aesCipher)
 
-    val portfolioCacheStore: PortfolioCacheStore = RoomPortfolioCacheStore.create(appContext)
+    // Single shared Room WAL database instance across portfolio, market, theme, and watchlist caches.
+    private val cacheStores: VicuCacheStores = VicuCacheStores.create(appContext)
+    val portfolioCacheStore: PortfolioCacheStore = cacheStores.portfolio
+    val marketCacheStore: MarketCacheStore = cacheStores.market
+    val watchlistCacheStore: WatchlistCacheStore = cacheStores.watchlists
 
     val signingClock: VicuSigningClock = VicuSigningClock()
     val requestSigner: VicuRequestSigner = VicuRequestSigner(
@@ -76,12 +99,66 @@ class VicuAppContainer(context: Context) {
         sessionCoordinator = sessionCoordinator,
     )
 
+    val marketClient: VicuMarketService = VicuMarketClient(serverClient)
+    val companyClient: VicuCompanyService = VicuCompanyClient(serverClient)
+    val marketIntelligenceClient: VicuMarketIntelligenceService = VicuMarketIntelligenceClient(serverClient)
+    val themeClient: VicuThemeService = VicuThemeClient(serverClient)
+
     val alpacaClient: AlpacaService = AlpacaClient()
+
+    val vicuMarketStreamClient: VicuMarketStreamClient = VicuMarketStreamClient(serverClient)
+    val alpacaStockStreamClient: AlpacaStockStreamClient = AlpacaStockStreamClient()
+
+    val realtimeCoordinator: RealtimeEventCoordinator = RealtimeEventCoordinator(
+        vicuMarketStream = vicuMarketStreamClient,
+        alpacaStockStream = alpacaStockStreamClient,
+    )
 
     val brokerGateway: BrokerGateway = RoutingBrokerGateway(
         alpaca = alpacaClient,
         vicuTrading = tradingClient,
     )
+
+    val marketsGateway: MarketsGateway = DefaultMarketsGateway(
+        alpacaService = alpacaClient,
+        brokerGateway = brokerGateway,
+        marketService = marketClient,
+        companyService = companyClient,
+        intelligenceService = marketIntelligenceClient,
+        themeService = themeClient,
+    )
+
+    val watchlistsGateway: WatchlistsGateway = RoutingWatchlistsGateway(
+        alpacaService = alpacaClient,
+        vicuTradingService = tradingClient,
+        cacheStore = watchlistCacheStore,
+    )
+
+    val recentSearchPreferences: RecentSearchPreferences = object : RecentSearchPreferences {
+        override fun getRecentSearchSymbols(scopeKey: String): List<String> =
+            preferencesStore.getRecentSearchSymbols(scopeKey)
+
+        override fun addRecentSearchSymbol(scopeKey: String, symbol: String): List<String> =
+            preferencesStore.addRecentSearchSymbol(scopeKey, symbol)
+
+        override fun clearRecentSearchSymbols(scopeKey: String) {
+            preferencesStore.clearRecentSearchSymbols(scopeKey)
+        }
+    }
+
+    val watchlistPreferences: WatchlistPreferences = object : WatchlistPreferences {
+        override var watchlistSortOrder: WatchlistSortOrder
+            get() = preferencesStore.watchlistSortOrder
+            set(value) {
+                preferencesStore.watchlistSortOrder = value
+            }
+
+        override var watchlistChangeDisplay: WatchlistChangeDisplay
+            get() = preferencesStore.watchlistChangeDisplay
+            set(value) {
+                preferencesStore.watchlistChangeDisplay = value
+            }
+    }
 }
 
 object AlpacaOAuthLauncher {

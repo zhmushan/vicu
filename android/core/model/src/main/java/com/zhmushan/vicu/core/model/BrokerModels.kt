@@ -14,9 +14,13 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeParseException
 
 /**
  * Decodes either JSON string or JSON numeric primitives into a canonical decimal string
@@ -442,3 +446,310 @@ data class PortfolioHistoryPoint(
     val profitLoss: BigDecimal?,
     val profitLossPercent: BigDecimal?,
 )
+
+@Serializable
+data class AlpacaWatchlistAsset(
+    val id: String? = null,
+    @SerialName("class") val assetClass: String? = null,
+    val exchange: String? = null,
+    val symbol: String,
+    val name: String? = null,
+    val status: String? = null,
+    val tradable: Boolean? = null,
+    val marginable: Boolean? = null,
+    val shortable: Boolean? = null,
+    @SerialName("easy_to_borrow") val easyToBorrow: Boolean? = null,
+    val fractionable: Boolean? = null,
+)
+
+@Serializable
+data class AlpacaWatchlist(
+    val id: String,
+    @SerialName("account_id") val accountId: String? = null,
+    val name: String,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val assets: List<AlpacaWatchlistAsset>? = null,
+) {
+    val symbols: List<String>
+        get() = assets.orEmpty()
+            .map { it.symbol.trim().uppercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    val isDefaultFavorites: Boolean
+        get() {
+            val normalized = name.trim().lowercase()
+            return normalized == "favorites" ||
+                normalized == "my watchlist" ||
+                normalized == "自选" ||
+                normalized == "primary"
+        }
+}
+
+enum class AccountActivityKind(val rawValue: String) {
+    ALL("all"),
+    FILL("FILL"),
+    DIV("DIV"),
+    TRANS("TRANS"),
+    FEE("FEE"),
+    OTHER("OTHER"),
+    ;
+
+    companion object {
+        fun resolve(activityType: String?): AccountActivityKind {
+            val normalized = activityType?.trim()?.uppercase().orEmpty()
+            return when {
+                normalized == "FILL" -> FILL
+                normalized.startsWith("DIV") -> DIV
+                normalized in setOf("CSD", "CSW", "ACATC", "ACATS", "TRANS", "JNLC", "JNLS") -> TRANS
+                normalized in setOf("FEE", "CFEE", "REG", "TAF", "MAF") -> FEE
+                else -> OTHER
+            }
+        }
+    }
+}
+
+@Serializable
+data class AlpacaAccountActivity(
+    val id: String,
+    @SerialName("activity_type") val activityType: String,
+    val date: String? = null,
+    @SerialName("transaction_time") val transactionTime: String? = null,
+    @SerialName("net_amount")
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val netAmount: BigDecimal? = null,
+    val description: String? = null,
+    val symbol: String? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val qty: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val price: BigDecimal? = null,
+    val side: String? = null,
+    @SerialName("order_id") val orderId: String? = null,
+    @SerialName("per_share_amount")
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val perShareAmount: BigDecimal? = null,
+    val status: String? = null,
+) {
+    val kind: AccountActivityKind
+        get() = AccountActivityKind.resolve(activityType)
+
+    val effectiveTimestampIso: String?
+        get() = transactionTime?.takeIf { it.isNotBlank() } ?: date?.takeIf { it.isNotBlank() }
+}
+
+data class AlpacaAccountActivitiesPage(
+    val items: List<AlpacaAccountActivity>,
+    val nextPageToken: String? = null,
+)
+
+/**
+ * Full 5-state US equities session status for Markets HUD and 24-hour trading timeline.
+ */
+enum class MarketDisplaySession(val rawValue: String) {
+    OVERNIGHT("overnight"),
+    PRE_MARKET("preMarket"),
+    REGULAR("regular"),
+    AFTER_HOURS("afterHours"),
+    CLOSED("closed"),
+    ;
+
+    val isTrading: Boolean
+        get() = this != CLOSED
+
+    val isExtended: Boolean
+        get() = this == PRE_MARKET || this == AFTER_HOURS || this == OVERNIGHT
+
+    companion object {
+        fun fromSessionKind(kind: MarketSessionKind?): MarketDisplaySession = when (kind) {
+            MarketSessionKind.OVERNIGHT -> OVERNIGHT
+            MarketSessionKind.PRE_MARKET -> PRE_MARKET
+            MarketSessionKind.REGULAR -> REGULAR
+            MarketSessionKind.AFTER_HOURS -> AFTER_HOURS
+            null -> CLOSED
+        }
+    }
+}
+
+data class MarketSessionInterval(
+    val kind: MarketDisplaySession,
+    val startEpochSeconds: Long,
+    val endEpochSeconds: Long,
+)
+
+data class MarketSessionProgress(
+    val session: MarketDisplaySession,
+    val progressFraction: BigDecimal,
+    val remainingDurationLabel: String?,
+)
+
+data class MarketSessionSnapshot(
+    val session: MarketDisplaySession,
+    val clock: AlpacaClock?,
+    val nextTransitionEpochSeconds: Long?,
+    val isNextTransitionOpen: Boolean,
+    val intervals: List<MarketSessionInterval> = emptyList(),
+    val progress: MarketSessionProgress? = null,
+)
+
+object MarketSessionSchedule {
+    private val nyZone: ZoneId = ZoneId.of("America/New_York")
+
+    fun resolveSnapshot(
+        schedule: BrokerMarketSchedule?,
+        nowEpochSeconds: Long = Instant.now().epochSecond,
+    ): MarketSessionSnapshot {
+        val clock = schedule?.clock
+        val active = clock?.activeSession
+        val session = when {
+            active != null -> MarketDisplaySession.fromSessionKind(active)
+            clock?.isOpen == true -> MarketDisplaySession.REGULAR
+            else -> inferFromClockAndCalendar(schedule, nowEpochSeconds)
+        }
+
+        val phaseUntilEpoch = parseInstantSeconds(clock?.phaseUntil)
+        val nextOpenEpoch = parseInstantSeconds(clock?.nextOpen)
+        val nextCloseEpoch = parseInstantSeconds(clock?.nextClose)
+
+        val (transitionEpoch, isNextOpen) = when {
+            session == MarketDisplaySession.CLOSED && nextOpenEpoch != null -> nextOpenEpoch to true
+            phaseUntilEpoch != null && phaseUntilEpoch > nowEpochSeconds -> phaseUntilEpoch to false
+            session == MarketDisplaySession.REGULAR && nextCloseEpoch != null -> nextCloseEpoch to false
+            nextOpenEpoch != null -> nextOpenEpoch to true
+            else -> null to (session == MarketDisplaySession.CLOSED)
+        }
+
+        val intervals = buildIntervals(schedule, nowEpochSeconds)
+        val currentInterval = intervals.firstOrNull {
+            it.kind == session && nowEpochSeconds in it.startEpochSeconds..it.endEpochSeconds
+        }
+        val progress = currentInterval?.let { interval ->
+            val span = (interval.endEpochSeconds - interval.startEpochSeconds).coerceAtLeast(1L)
+            val elapsed = (nowEpochSeconds - interval.startEpochSeconds).coerceIn(0L, span)
+            val fraction = BigDecimalMath.safeDivide(
+                BigDecimal.valueOf(elapsed),
+                BigDecimal.valueOf(span),
+                scale = 4,
+            ) ?: BigDecimal.ZERO
+            MarketSessionProgress(
+                session = session,
+                progressFraction = fraction,
+                remainingDurationLabel = formatDurationCompact(
+                    (interval.endEpochSeconds - nowEpochSeconds).coerceAtLeast(0L),
+                ),
+            )
+        }
+
+        return MarketSessionSnapshot(
+            session = session,
+            clock = clock,
+            nextTransitionEpochSeconds = transitionEpoch,
+            isNextTransitionOpen = isNextOpen,
+            intervals = intervals,
+            progress = progress,
+        )
+    }
+
+    private fun inferFromClockAndCalendar(
+        schedule: BrokerMarketSchedule?,
+        nowEpochSeconds: Long,
+    ): MarketDisplaySession {
+        val nowNy = ZonedDateTime.ofInstant(Instant.ofEpochSecond(nowEpochSeconds), nyZone)
+        val todayStr = nowNy.toLocalDate().toString()
+        val todayCal = schedule?.calendar?.firstOrNull { it.date == todayStr }
+        if (todayCal != null) {
+            val minuteOfDay = nowNy.hour * 60 + nowNy.minute
+            val preStart = parseNyMinutes(todayCal.preStart) ?: (4 * 60)
+            val coreStart = parseNyMinutes(todayCal.coreStart) ?: (9 * 60 + 30)
+            val coreEnd = parseNyMinutes(todayCal.coreEnd) ?: (16 * 60)
+            val postEnd = parseNyMinutes(todayCal.postEnd) ?: (20 * 60)
+            return when {
+                minuteOfDay in preStart until coreStart -> MarketDisplaySession.PRE_MARKET
+                minuteOfDay in coreStart until coreEnd -> MarketDisplaySession.REGULAR
+                minuteOfDay in coreEnd until postEnd -> MarketDisplaySession.AFTER_HOURS
+                else -> {
+                    val hasOvernight = schedule.overnightCalendar.any { it.date == todayStr }
+                    if (hasOvernight && (minuteOfDay >= postEnd || minuteOfDay < preStart)) {
+                        MarketDisplaySession.OVERNIGHT
+                    } else {
+                        MarketDisplaySession.CLOSED
+                    }
+                }
+            }
+        }
+        val dayOfWeek = nowNy.dayOfWeek.value
+        if (dayOfWeek in 1..5 && schedule == null) {
+            val minuteOfDay = nowNy.hour * 60 + nowNy.minute
+            return when {
+                minuteOfDay in (4 * 60) until (9 * 60 + 30) -> MarketDisplaySession.PRE_MARKET
+                minuteOfDay in (9 * 60 + 30) until (16 * 60) -> MarketDisplaySession.REGULAR
+                minuteOfDay in (16 * 60) until (20 * 60) -> MarketDisplaySession.AFTER_HOURS
+                else -> MarketDisplaySession.CLOSED
+            }
+        }
+        return MarketDisplaySession.CLOSED
+    }
+
+    private fun buildIntervals(
+        schedule: BrokerMarketSchedule?,
+        nowEpochSeconds: Long,
+    ): List<MarketSessionInterval> {
+        val nowNy = ZonedDateTime.ofInstant(Instant.ofEpochSecond(nowEpochSeconds), nyZone)
+        val date = nowNy.toLocalDate()
+        val cal = schedule?.calendar?.firstOrNull { it.date == date.toString() }
+
+        val overnightStart = ZonedDateTime.of(date.minusDays(1), LocalTime.of(20, 0), nyZone).toEpochSecond()
+        val preStart = ZonedDateTime.of(date, parseLocalTime(cal?.preStart) ?: LocalTime.of(4, 0), nyZone).toEpochSecond()
+        val coreStart = ZonedDateTime.of(date, parseLocalTime(cal?.coreStart) ?: LocalTime.of(9, 30), nyZone).toEpochSecond()
+        val coreEnd = ZonedDateTime.of(date, parseLocalTime(cal?.coreEnd) ?: LocalTime.of(16, 0), nyZone).toEpochSecond()
+        val postEnd = ZonedDateTime.of(date, parseLocalTime(cal?.postEnd) ?: LocalTime.of(20, 0), nyZone).toEpochSecond()
+
+        return listOf(
+            MarketSessionInterval(MarketDisplaySession.OVERNIGHT, overnightStart, preStart),
+            MarketSessionInterval(MarketDisplaySession.PRE_MARKET, preStart, coreStart),
+            MarketSessionInterval(MarketDisplaySession.REGULAR, coreStart, coreEnd),
+            MarketSessionInterval(MarketDisplaySession.AFTER_HOURS, coreEnd, postEnd),
+        )
+    }
+
+    private fun parseInstantSeconds(iso: String?): Long? {
+        if (iso.isNullOrBlank()) return null
+        return try {
+            Instant.parse(iso.trim()).epochSecond
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    private fun parseNyMinutes(raw: String?): Int? {
+        val t = parseLocalTime(raw) ?: return null
+        return t.hour * 60 + t.minute
+    }
+
+    private fun parseLocalTime(raw: String?): LocalTime? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return try {
+            when {
+                text.contains("T") -> ZonedDateTime.parse(text).withZoneSameInstant(nyZone).toLocalTime()
+                text.length == 4 && text.all { it.isDigit() } ->
+                    LocalTime.of(text.substring(0, 2).toInt(), text.substring(2, 4).toInt())
+                text.contains(":") -> LocalTime.parse(if (text.length == 5) "$text:00" else text)
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun formatDurationCompact(seconds: Long): String {
+        val safe = Duration.ofSeconds(seconds.coerceAtLeast(0L))
+        val hours = safe.toHours()
+        val minutes = (safe.toMinutes() % 60L)
+        return when {
+            hours > 0 -> "${hours}h ${minutes}m"
+            else -> "${minutes}m"
+        }
+    }
+}

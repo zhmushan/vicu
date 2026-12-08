@@ -18,6 +18,8 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.serializer
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * Unary ConnectRPC-JSON client enforcing interceptor ordering:
@@ -136,6 +138,28 @@ class VicuServerClient(
             throw makeConnectError(status, responseBytes)
         }
     }
+
+    suspend fun signedWebSocketUpgradeRequest(path: String): Request {
+        val token = sessionCoordinator.validAccessToken(forceRefresh = false)
+        val normalizedBase = baseUrl.trimEnd('/')
+            .replaceFirst("wss://", "https://")
+            .replaceFirst("ws://", "http://")
+        val targetUrl = "$normalizedBase/${path.trimStart('/')}"
+        val unsigned = Request.Builder()
+            .url(targetUrl)
+            .get()
+            .header("Accept-Language", acceptLanguageProvider())
+            .header("Authorization", "Bearer $token")
+            .build()
+        return signer.sign(unsigned)
+    }
+
+    fun webSocketOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .pingInterval(0, TimeUnit.MILLISECONDS)
+        .build()
 
     companion object {
         fun makeConnectError(statusCode: Int, data: ByteArray): VicuServerError {

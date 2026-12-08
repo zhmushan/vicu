@@ -80,6 +80,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.setForegroundActive(true)
+    }
+
+    override fun onStop() {
+        viewModel.setForegroundActive(false)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         val currentUri = intent?.dataString.orEmpty()

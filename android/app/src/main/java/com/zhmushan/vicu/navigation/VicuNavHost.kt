@@ -1,6 +1,7 @@
 package com.zhmushan.vicu.navigation
 
 import android.content.res.Resources
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,12 +33,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.zhmushan.vicu.AlpacaOAuthLauncher
 import com.zhmushan.vicu.R
 import com.zhmushan.vicu.VicuAppEvent
@@ -46,20 +51,39 @@ import com.zhmushan.vicu.core.designsystem.VicuGlassPillBar
 import com.zhmushan.vicu.core.designsystem.VicuIcons
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
+import com.zhmushan.vicu.feature.asset.AssetDetailPlaceholderScreen
+import com.zhmushan.vicu.feature.home.AccountActivityScreen
+import com.zhmushan.vicu.feature.home.AccountDetailScreen
 import com.zhmushan.vicu.feature.home.PortfolioHomeScreen
-import com.zhmushan.vicu.feature.markets.MarketsPlaceholderScreen
+import com.zhmushan.vicu.feature.markets.MarketTemperatureDetailScreen
+import com.zhmushan.vicu.feature.markets.MarketsScreen
+import com.zhmushan.vicu.feature.markets.ThemeDetailScreen
+import com.zhmushan.vicu.feature.markets.ThemesDirectoryScreen
 import com.zhmushan.vicu.feature.more.MoreSettingsScreen
 import com.zhmushan.vicu.feature.onboarding.LoginScreen
 import com.zhmushan.vicu.feature.orders.OrdersPlaceholderScreen
+import com.zhmushan.vicu.feature.search.MarketSearchScreen
+import com.zhmushan.vicu.feature.watchlists.WatchlistsScreen
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 object VicuRoutes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
+    const val ACCOUNT_DETAIL = "account_detail"
+    const val ACCOUNT_ACTIVITY = "account_activity"
     const val MARKETS = "markets"
+    const val MARKET_TEMPERATURE = "markets/temperature"
+    const val THEMES_DIRECTORY = "themes"
+    const val THEME_DETAIL = "themes/{slug}"
+    const val SEARCH = "search"
+    const val WATCHLISTS = "watchlists"
+    const val ASSET_DETAIL = "asset/{symbol}"
     const val ORDERS = "orders"
     const val MORE = "more"
+
+    fun themeDetailRoute(slug: String): String = "themes/${Uri.encode(slug)}"
+    fun assetDetailRoute(symbol: String): String = "asset/${Uri.encode(symbol.trim().uppercase())}"
 }
 
 enum class VicuTabItem(
@@ -86,9 +110,17 @@ fun VicuRootNavHost(
     val hazeState = rememberHazeState()
     val glassSupported = rememberVicuGlassSupported()
 
+    val themesState by viewModel.themesState.collectAsStateWithLifecycle()
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
+    val watchlistsState by viewModel.watchlistsState.collectAsStateWithLifecycle()
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomPillBar = currentRoute in VicuTabItem.entries.map { it.route }
+
+    val heldSymbols = remember(uiState.portfolio.positions) {
+        uiState.portfolio.positions.mapTo(HashSet()) { it.symbol.uppercase() }
+    }
 
     val startDestination = if (uiState.isConnectedOrDemo) {
         VicuRoutes.HOME
@@ -148,15 +180,166 @@ fun VicuRootNavHost(
             composable(VicuRoutes.HOME) {
                 PortfolioHomeScreen(
                     uiState = uiState,
+                    watchlistsState = watchlistsState,
                     resources = resources,
                     onRefresh = viewModel::refreshPortfolio,
                     onOpenLogin = { navController.navigate(VicuRoutes.ONBOARDING) },
                     onEnterDemo = viewModel::enterDemoMode,
+                    onOpenAccountDetail = { navController.navigate(VicuRoutes.ACCOUNT_DETAIL) },
+                    onOpenWatchlists = { navController.navigate(VicuRoutes.WATCHLISTS) },
+                    onOpenOrders = {
+                        navController.navigate(VicuRoutes.ORDERS) {
+                            popUpTo(VicuRoutes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenAssetDetail = { sym ->
+                        navController.navigate(VicuRoutes.assetDetailRoute(sym))
+                    },
+                    onSelectCategoryFilter = viewModel::setPositionCategoryFilter,
+                    onSelectSortOrder = viewModel::setPositionSortOrder,
+                )
+            }
+
+            composable(VicuRoutes.ACCOUNT_DETAIL) {
+                AccountDetailScreen(
+                    uiState = uiState,
+                    resources = resources,
+                    onBack = { navController.popBackStack() },
+                    onOpenActivity = { navController.navigate(VicuRoutes.ACCOUNT_ACTIVITY) },
+                )
+            }
+
+            composable(VicuRoutes.ACCOUNT_ACTIVITY) {
+                AccountActivityScreen(
+                    activityState = uiState.accountActivity,
+                    resources = resources,
+                    onBack = { navController.popBackStack() },
+                    onLoadFilter = viewModel::loadAccountActivities,
+                    onLoadMore = viewModel::loadMoreAccountActivities,
                 )
             }
 
             composable(VicuRoutes.MARKETS) {
-                MarketsPlaceholderScreen(resources = resources)
+                MarketsScreen(
+                    uiState = uiState,
+                    themesState = themesState,
+                    watchlistsState = watchlistsState,
+                    resources = resources,
+                    onRefresh = viewModel::refreshMarkets,
+                    onSelectSegment = viewModel::setMarketsSegment,
+                    onSelectThemeSort = viewModel::setThemesSortOrder,
+                    onSelectWatchlist = viewModel::selectWatchlist,
+                    onOpenSearch = { navController.navigate(VicuRoutes.SEARCH) },
+                    onOpenTemperatureDetail = { navController.navigate(VicuRoutes.MARKET_TEMPERATURE) },
+                    onOpenThemesDirectory = { navController.navigate(VicuRoutes.THEMES_DIRECTORY) },
+                    onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
+                    onOpenWatchlists = { navController.navigate(VicuRoutes.WATCHLISTS) },
+                    onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
+                )
+            }
+
+            composable(VicuRoutes.MARKET_TEMPERATURE) {
+                MarketTemperatureDetailScreen(
+                    marketsState = uiState.markets,
+                    resources = resources,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = viewModel::refreshMarketTemperature,
+                )
+            }
+
+            composable(VicuRoutes.THEMES_DIRECTORY) {
+                ThemesDirectoryScreen(
+                    themesState = themesState,
+                    heldSymbols = heldSymbols,
+                    resources = resources,
+                    onBack = { navController.popBackStack() },
+                    onSelectSort = viewModel::setThemesSortOrder,
+                    onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.THEME_DETAIL,
+                arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+            ) { entry ->
+                val slug = Uri.decode(entry.arguments?.getString("slug").orEmpty())
+                ThemeDetailScreen(
+                    slug = slug,
+                    themesState = themesState,
+                    heldSymbols = heldSymbols,
+                    isDemoMode = uiState.isDemoMode,
+                    streamState = uiState.markets.streamState,
+                    resources = resources,
+                    onOpenDetail = viewModel::openThemeDetail,
+                    onCloseDetail = viewModel::closeThemeDetail,
+                    onSelectMemberSort = viewModel::setThemeMemberSortOrder,
+                    onBack = { navController.popBackStack() },
+                    onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
+                )
+            }
+
+            composable(VicuRoutes.SEARCH) {
+                MarketSearchScreen(
+                    searchState = searchState,
+                    marketsState = uiState.markets,
+                    heldSymbols = heldSymbols,
+                    favoriteSymbols = watchlistsState.favoriteSymbols,
+                    resources = resources,
+                    onQueryChange = viewModel::setSearchQuery,
+                    onScopeChange = viewModel::setSearchScope,
+                    onRetryRemote = viewModel::retryRemoteSearch,
+                    onClearRecent = viewModel::clearRecentSearches,
+                    onToggleFavorite = viewModel::toggleFavoriteSymbol,
+                    onSelectAsset = { sym ->
+                        viewModel.recordRecentSearch(sym)
+                        navController.navigate(VicuRoutes.assetDetailRoute(sym))
+                    },
+                    onSelectTheme = { slug ->
+                        navController.navigate(VicuRoutes.themeDetailRoute(slug))
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(VicuRoutes.WATCHLISTS) {
+                WatchlistsScreen(
+                    watchlistsState = watchlistsState,
+                    heldSymbols = uiState.portfolio.positions.map { it.symbol.uppercase() }.distinct(),
+                    suggestedSymbols = uiState.markets.overview?.mostActivesByTrades?.map { it.symbol }.orEmpty(),
+                    resources = resources,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = viewModel::refreshWatchlists,
+                    onSelectWatchlist = viewModel::selectWatchlist,
+                    onSelectSortOrder = viewModel::setWatchlistSortOrder,
+                    onToggleChangeDisplay = viewModel::toggleWatchlistChangeDisplay,
+                    onCreateWatchlist = viewModel::createWatchlist,
+                    onRenameWatchlist = viewModel::renameWatchlist,
+                    onDeleteWatchlist = viewModel::deleteWatchlist,
+                    onAddSymbols = viewModel::addSymbolsToWatchlist,
+                    onRemoveSymbol = viewModel::removeSymbolFromWatchlist,
+                    onMoveSymbol = viewModel::moveWatchlistSymbol,
+                    onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.ASSET_DETAIL,
+                arguments = listOf(navArgument("symbol") { type = NavType.StringType }),
+            ) { entry ->
+                val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
+                val quote = uiState.markets.liveQuotesBySymbol[rawSym] ?: watchlistsState.quotesBySymbol[rawSym]
+                val position = uiState.portfolio.positions.firstOrNull { it.symbol.equals(rawSym, ignoreCase = true) }
+                AssetDetailPlaceholderScreen(
+                    symbol = rawSym,
+                    quote = quote,
+                    position = position,
+                    isFavorite = rawSym in watchlistsState.favoriteSymbols,
+                    resources = resources,
+                    onToggleFavorite = { viewModel.toggleFavoriteSymbol(rawSym) },
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             composable(VicuRoutes.ORDERS) {

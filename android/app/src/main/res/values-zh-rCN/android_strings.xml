@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android-specific Phase 1 strings kept separate from auto-exported strings.xml -->
+    <string name="android_demo_preview_action">预览本地演示组合</string>
+    <string name="android_demo_banner">演示预览模式 · 只读本地示例数据</string>
+    <string name="android_demo_badge">演示</string>
+    <string name="android_demo_connect_button">去连接</string>
+
+    <string name="android_cache_offline_banner">正在展示离线缓存 · 上次同步 %1$s</string>
+    <string name="android_cache_synced_label">Room SQLite WAL</string>
+    <string name="android_cache_synced_active">已启用 · 支持断网秒开</string>
+
+    <string name="android_auth_oauth_method_tab">Alpaca OAuth</string>
+    <string name="android_auth_direct_method_tab">API 密钥直连</string>
+    <string name="android_auth_security_label">设备签名</string>
+    <string name="android_auth_security_value">Keystore P-256 · %1$s</string>
+    <string name="android_auth_key_id_invalid">请输入有效的 Alpaca API Key ID（至少 8 位且不含空格）。</string>
+    <string name="android_auth_secret_key_invalid">请输入有效的 Alpaca Secret Key（至少 16 位且不含空格）。</string>
+
+    <string name="android_home_disconnected_title">连接你的券商账户</string>
+    <string name="android_home_disconnected_message">使用 Alpaca OAuth 登录或直连 API Key，实时查看账户净值、购买力与持仓明细。</string>
+    <string name="android_home_connect_cta">连接账户</string>
+    <string name="android_home_error_title">无法加载投资组合</string>
+    <string name="android_home_day_change_label">今日</string>
+    <string name="android_home_positions_all">全部</string>
+    <string name="android_home_shares_format">%1$s 股</string>
+
+    <string name="android_markets_phase2_title">市场行情 · Phase 2 接入</string>
+    <string name="android_markets_phase2_body">美股分时段时钟、指数代理 ETF（SPY / QQQ / DIA）、自选列表与 Compose Canvas 金融图表将于 Phase 2 上线。</string>
+    <string name="android_markets_session_label">美股交易时段</string>
+    <string name="android_markets_session_hint">常规与盘前盘后协议已就绪</string>
+    <string name="android_orders_phase2_title">委托订单与交易 · Phase 2 接入</string>
+    <string name="android_orders_phase2_body">现金优先 OrderDraft 校验与 VICU-SIG-V1 交易 RPC 已在核心底座就绪，交互式下单与撤改单将于 Phase 2 开放。</string>
+    <string name="android_orders_filter_open">挂单中</string>
+    <string name="android_orders_filter_closed">已完结</string>
+
+    <string name="android_more_connection_card_title">连接模式与硬件安全</string>
+    <string name="android_more_mode_demo">演示预览</string>
+    <string name="android_more_hardware_backing">Keystore 硬件后端</string>
+    <string name="android_more_signing_key_id">SIG-V1 密钥指纹</string>
+    <string name="android_more_not_bound">未绑定</string>
+    <string name="android_more_liquid_glass">Haze 液态玻璃</string>
+    <string name="android_more_glass_active">已开启 (API %1$d)</string>
+    <string name="android_more_glass_fallback">半透明降级</string>
+    <string name="android_more_connect_or_switch">连接 / 切换账户</string>
+    <string name="android_more_sign_out_clear">登出并清除本地密钥</string>
+    <string name="android_more_sign_out_sheet_title">确认登出并清除密钥？</string>
+    <string name="android_more_sign_out_warning">将立即清除本设备加密存储的 Vicu 会话、本地 Alpaca API 密钥、Android Keystore P-256 签名密钥及 Room 本地缓存。</string>
+    <string name="android_more_sign_out_scope_keys">加密 API 密钥与 Vicu 会话</string>
+    <string name="android_more_sign_out_scope_signing">P-256 Keystore 签名密钥</string>
+    <string name="android_more_sign_out_scope_cache">Room WAL 组合缓存</string>
+    <string name="android_more_sign_out_scope_action_wipe">立即清除</string>
+    <string name="android_more_sign_out_confirm_cta">登出并擦除设备密钥</string>
+</resources>

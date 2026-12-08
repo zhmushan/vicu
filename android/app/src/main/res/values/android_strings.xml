@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android-specific Phase 1 strings kept separate from auto-exported strings.xml -->
+    <string name="android_demo_preview_action">Preview Demo Portfolio</string>
+    <string name="android_demo_banner">Demo preview mode · Read-only sample data</string>
+    <string name="android_demo_badge">Demo</string>
+    <string name="android_demo_connect_button">Connect</string>
+
+    <string name="android_cache_offline_banner">Showing cached snapshot · Last synced %1$s</string>
+    <string name="android_cache_synced_label">Room SQLite WAL</string>
+    <string name="android_cache_synced_active">Active · Offline Ready</string>
+
+    <string name="android_auth_oauth_method_tab">Alpaca OAuth</string>
+    <string name="android_auth_direct_method_tab">API Key</string>
+    <string name="android_auth_security_label">Device Signing</string>
+    <string name="android_auth_security_value">Keystore P-256 · %1$s</string>
+    <string name="android_auth_key_id_invalid">Enter a valid Alpaca API Key ID (at least 8 characters, no spaces).</string>
+    <string name="android_auth_secret_key_invalid">Enter a valid Alpaca Secret Key (at least 16 characters, no spaces).</string>
+
+    <string name="android_home_disconnected_title">Connect Your Brokerage</string>
+    <string name="android_home_disconnected_message">Sign in with Alpaca OAuth or connect directly with an API key to view live equity, buying power, and positions.</string>
+    <string name="android_home_connect_cta">Connect Account</string>
+    <string name="android_home_error_title">Could Not Load Portfolio</string>
+    <string name="android_home_day_change_label">Today</string>
+    <string name="android_home_positions_all">All</string>
+    <string name="android_home_shares_format">%1$s sh</string>
+
+    <string name="android_markets_phase2_title">Market Overview · Phase 2</string>
+    <string name="android_markets_phase2_body">Real-time US session clock, index ETF proxies (SPY / QQQ / DIA), watchlists, and interactive Compose Canvas charts arrive in Phase 2.</string>
+    <string name="android_markets_session_label">US Equities Session</string>
+    <string name="android_markets_session_hint">Extended &amp; regular feeds ready</string>
+    <string name="android_orders_phase2_title">Order Book &amp; Execution · Phase 2</string>
+    <string name="android_orders_phase2_body">OrderDraft cash-first validation and VICU-SIG-V1 trading RPCs are wired in :core:model &amp; :core:network. Interactive ticket &amp; order management arrive in Phase 2.</string>
+    <string name="android_orders_filter_open">Open</string>
+    <string name="android_orders_filter_closed">Closed</string>
+
+    <string name="android_more_connection_card_title">Connection &amp; Security</string>
+    <string name="android_more_mode_demo">Demo Preview</string>
+    <string name="android_more_hardware_backing">Keystore Backing</string>
+    <string name="android_more_signing_key_id">SIG-V1 Key ID</string>
+    <string name="android_more_not_bound">Not Bound</string>
+    <string name="android_more_liquid_glass">Haze Liquid Glass</string>
+    <string name="android_more_glass_active">Active (API %1$d)</string>
+    <string name="android_more_glass_fallback">Translucent Fallback</string>
+    <string name="android_more_connect_or_switch">Connect / Switch Account</string>
+    <string name="android_more_sign_out_clear">Sign Out &amp; Clear Keys</string>
+    <string name="android_more_sign_out_sheet_title">Sign Out &amp; Clear Keys?</string>
+    <string name="android_more_sign_out_warning">Clears your encrypted Vicu session, local Alpaca API keys, Android Keystore P-256 signing key, and cached snapshots on this device.</string>
+    <string name="android_more_sign_out_scope_keys">Encrypted API Keys &amp; Vicu Session</string>
+    <string name="android_more_sign_out_scope_signing">P-256 Keystore Signing Key</string>
+    <string name="android_more_sign_out_scope_cache">Room WAL Portfolio Cache</string>
+    <string name="android_more_sign_out_scope_action_wipe">Wipe Immediately</string>
+    <string name="android_more_sign_out_confirm_cta">Sign Out &amp; Wipe Device</string>
+</resources>

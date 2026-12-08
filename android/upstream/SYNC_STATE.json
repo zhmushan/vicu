@@ -16,12 +16,15 @@
       "android/app/src/main/res/values-zh-rCN/strings.xml"
     ]
   },
+  "vectors": [
+    "android/upstream/vectors/request_signing_vectors.json"
+  ],
   "module_coverage": {
-    ":core:model": "phase0_scaffold",
-    ":core:designsystem": "phase0_scaffold",
-    ":core:network": "phase0_scaffold",
-    ":core:storage": "phase0_scaffold",
+    ":core:model": "phase1_complete",
+    ":core:designsystem": "phase1_complete",
+    ":core:network": "phase1_complete",
+    ":core:storage": "phase1_complete",
     ":core:charts": "phase0_scaffold",
-    ":app": "phase0_shell"
+    ":app": "phase1_auth_and_home"
   }
 }

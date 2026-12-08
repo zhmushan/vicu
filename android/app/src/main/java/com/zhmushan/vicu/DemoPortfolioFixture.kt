@@ -1,0 +1,115 @@
+package com.zhmushan.vicu
+
+import com.zhmushan.vicu.core.model.AlpacaAccount
+import com.zhmushan.vicu.core.model.AlpacaPosition
+
+/**
+ * Deterministic read-only demo portfolio used when evaluators inspect the UI without live keys.
+ * All numbers are exact decimal strings formatted strictly via BigDecimal.
+ */
+object DemoPortfolioFixture {
+    val account = AlpacaAccount(
+        id = "demo-paper-account",
+        accountNumber = "PA-DEMO-8421",
+        status = "ACTIVE",
+        currency = "USD",
+        buyingPower = "42311.00",
+        nonMarginableBuyingPower = "21155.50",
+        cash = "21155.50",
+        portfolioValue = "128450.25",
+        equity = "128450.25",
+        lastEquity = "126607.65",
+        longMarketValue = "107294.75",
+        shortMarketValue = "0.00",
+        multiplier = "2",
+        shortingEnabled = true,
+        patternDayTrader = false,
+    )
+
+    val positions: List<AlpacaPosition> = listOf(
+        AlpacaPosition(
+            assetId = "demo-nvda",
+            symbol = "NVDA",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "210",
+            quantityAvailable = "210",
+            averageEntryPrice = "126.40",
+            currentPrice = "142.50",
+            marketValue = "29925.00",
+            costBasis = "26544.00",
+            unrealizedPl = "3381.00",
+            unrealizedPlpc = "0.1274",
+        ),
+        AlpacaPosition(
+            assetId = "demo-aapl",
+            symbol = "AAPL",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "105.5",
+            quantityAvailable = "105.5",
+            averageEntryPrice = "221.10",
+            currentPrice = "243.00",
+            marketValue = "25636.50",
+            costBasis = "23326.05",
+            unrealizedPl = "2310.45",
+            unrealizedPlpc = "0.0990",
+        ),
+        AlpacaPosition(
+            assetId = "demo-qqq",
+            symbol = "QQQ",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "42",
+            quantityAvailable = "42",
+            averageEntryPrice = "504.20",
+            currentPrice = "522.35",
+            marketValue = "21938.70",
+            costBasis = "21176.40",
+            unrealizedPl = "762.30",
+            unrealizedPlpc = "0.0360",
+        ),
+        AlpacaPosition(
+            assetId = "demo-msft",
+            symbol = "MSFT",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "34",
+            quantityAvailable = "34",
+            averageEntryPrice = "436.00",
+            currentPrice = "441.20",
+            marketValue = "15000.80",
+            costBasis = "14824.00",
+            unrealizedPl = "176.80",
+            unrealizedPlpc = "0.0119",
+        ),
+        AlpacaPosition(
+            assetId = "demo-amzn",
+            symbol = "AMZN",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "45",
+            quantityAvailable = "45",
+            averageEntryPrice = "219.50",
+            currentPrice = "214.10",
+            marketValue = "9634.50",
+            costBasis = "9877.50",
+            unrealizedPl = "-243.00",
+            unrealizedPlpc = "-0.0246",
+        ),
+        AlpacaPosition(
+            assetId = "demo-tsla",
+            symbol = "TSLA",
+            exchange = "NASDAQ",
+            assetClass = "us_equity",
+            quantity = "15",
+            quantityAvailable = "15",
+            averageEntryPrice = "351.20",
+            currentPrice = "343.95",
+            marketValue = "5159.25",
+            costBasis = "5268.00",
+            unrealizedPl = "-108.75",
+            unrealizedPlpc = "-0.0206",
+        ),
+    )
+}

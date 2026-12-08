@@ -1,7 +1,10 @@
 package com.zhmushan.vicu.core.designsystem
 
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.foundation.BorderStroke
@@ -12,10 +15,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,9 +33,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
@@ -58,6 +70,7 @@ data class VicuSpacing(
     val chipRadius: Dp = 20.dp,
     val focusBorderWidth: Dp = 1.5.dp,
     val minTouchTarget: Dp = 48.dp,
+    val floatingPillBarClearance: Dp = 116.dp,
 )
 
 private val LocalVicuColors = staticCompositionLocalOf { VicuColorTokens.LightColors }
@@ -130,6 +143,25 @@ fun VicuTheme(
 }
 
 /**
+ * Standard content padding for scrollable pages overlaid by the floating bottom [VicuGlassPillBar].
+ * Ensures the final card and action rows scroll completely clear of the pill bar and system nav bar.
+ */
+@Composable
+fun vicuFloatingBarContentPadding(
+    horizontal: Dp = VicuTheme.spacing.pageHorizontal,
+    top: Dp = VicuTheme.spacing.pageTop,
+    extraBottom: Dp = 16.dp,
+): PaddingValues {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return PaddingValues(
+        start = horizontal,
+        end = horizontal,
+        top = top,
+        bottom = navBarBottom + VicuTheme.spacing.floatingPillBarClearance + extraBottom,
+    )
+}
+
+/**
  * Borderless grouped card using surface brightness contrast on `pageBackground`.
  * Resting borders are omitted by design; `focusedBorderColor` applies only when an input card has focus.
  */
@@ -137,6 +169,7 @@ fun VicuTheme(
 fun VicuCard(
     modifier: Modifier = Modifier,
     focusedBorderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = VicuTheme.colors
@@ -153,7 +186,7 @@ fun VicuCard(
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(contentPadding),
             content = content,
         )
     }
@@ -219,22 +252,57 @@ fun VicuBrandMark(
 }
 
 /**
+ * Pure policy deciding whether hardware RenderEffect glass should remain active.
+ */
+object VicuGlassPolicy {
+    fun shouldEnableGlass(
+        sdkInt: Int,
+        isLowRamDevice: Boolean,
+        isPowerSaveMode: Boolean,
+        isJankDegraded: Boolean = false,
+    ): Boolean = sdkInt >= Build.VERSION_CODES.S && !isLowRamDevice && !isPowerSaveMode && !isJankDegraded
+}
+
+/**
  * Evaluates whether hardware RenderEffect glass should remain active on this device right now.
- * Automatically downgrades on pre-API-31 devices, low-RAM targets, or active Battery Saver.
+ * Automatically downgrades on pre-API-31 devices, low-RAM targets, active Battery Saver, or frame drops.
  */
 @Composable
-fun rememberVicuGlassSupported(): Boolean {
+fun rememberVicuGlassSupported(isJankDegraded: Boolean = false): Boolean {
     val context = LocalContext.current
-    return remember(context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return@remember false
-        }
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val lowRam = am?.isLowRamDevice == true
-        val powerSave = pm?.isPowerSaveMode == true
-        !lowRam && !powerSave
+    val activityManager = remember(context) {
+        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     }
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    val isLowRamDevice = remember(activityManager) {
+        activityManager?.isLowRamDevice == true
+    }
+    var isPowerSaveMode by remember(powerManager) {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
+    }
+
+    DisposableEffect(context, powerManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                isPowerSaveMode = powerManager?.isPowerSaveMode == true
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        isPowerSaveMode = powerManager?.isPowerSaveMode == true
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    return VicuGlassPolicy.shouldEnableGlass(
+        sdkInt = Build.VERSION.SDK_INT,
+        isLowRamDevice = isLowRamDevice,
+        isPowerSaveMode = isPowerSaveMode,
+        isJankDegraded = isJankDegraded,
+    )
 }
 
 /**
@@ -250,7 +318,7 @@ fun VicuGlassPillBar(
 ) {
     val colors = VicuTheme.colors
     val shape = CircleShape
-    val fallbackFill = colors.groupedSurface.copy(alpha = if (colors.isDark) 0.90f else 0.94f)
+    val fallbackFill = colors.groupedSurface.copy(alpha = if (colors.isDark) 0.92f else 0.94f)
 
     val containerModifier = if (glassEnabled) {
         modifier

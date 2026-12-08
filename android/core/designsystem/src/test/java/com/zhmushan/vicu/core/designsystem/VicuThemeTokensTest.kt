@@ -1,8 +1,12 @@
 package com.zhmushan.vicu.core.designsystem
 
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VicuThemeTokensTest {
@@ -24,9 +28,10 @@ class VicuThemeTokensTest {
     }
 
     @Test
-    fun `card corner radius and tabular numeric typography match guidelines`() {
+    fun `card corner radius, floating bar clearance, and tabular numeric typography match guidelines`() {
         val spacing = VicuSpacing()
         assertEquals(18.dp, spacing.cardRadius)
+        assertTrue(spacing.floatingPillBarClearance >= 96.dp)
         assertEquals("tnum", VicuTypography.Default.heroValue.fontFeatureSettings)
         assertEquals("tnum", VicuTypography.Default.heroDelta.fontFeatureSettings)
         assertEquals("tnum", VicuTypography.Default.rowValue.fontFeatureSettings)
@@ -34,5 +39,62 @@ class VicuThemeTokensTest {
             "tnum",
             VicuTypography.Default.withTabularNumbers(VicuTypography.Default.rowMeta).fontFeatureSettings,
         )
+    }
+
+    @Test
+    fun `haze glass policy automatically downgrades on pre-API-31, low RAM, power save, and jank`() {
+        assertFalse(
+            VicuGlassPolicy.shouldEnableGlass(
+                sdkInt = Build.VERSION_CODES.R,
+                isLowRamDevice = false,
+                isPowerSaveMode = false,
+                isJankDegraded = false,
+            ),
+        )
+        assertFalse(
+            VicuGlassPolicy.shouldEnableGlass(
+                sdkInt = Build.VERSION_CODES.S,
+                isLowRamDevice = true,
+                isPowerSaveMode = false,
+                isJankDegraded = false,
+            ),
+        )
+        assertFalse(
+            VicuGlassPolicy.shouldEnableGlass(
+                sdkInt = Build.VERSION_CODES.S,
+                isLowRamDevice = false,
+                isPowerSaveMode = true,
+                isJankDegraded = false,
+            ),
+        )
+        assertFalse(
+            VicuGlassPolicy.shouldEnableGlass(
+                sdkInt = Build.VERSION_CODES.S,
+                isLowRamDevice = false,
+                isPowerSaveMode = false,
+                isJankDegraded = true,
+            ),
+        )
+        assertTrue(
+            VicuGlassPolicy.shouldEnableGlass(
+                sdkInt = Build.VERSION_CODES.S,
+                isLowRamDevice = false,
+                isPowerSaveMode = false,
+                isJankDegraded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `lucide icon mapping exposes distinct tab and state icons`() {
+        val tabIcons = setOf(
+            VicuIcons.Tab.Home,
+            VicuIcons.Tab.Markets,
+            VicuIcons.Tab.Orders,
+            VicuIcons.Tab.More,
+        )
+        assertEquals(4, tabIcons.size)
+        assertNotEquals(VicuIcons.Action.Eye, VicuIcons.Action.EyeOff)
+        assertNotEquals(VicuIcons.State.Empty, VicuIcons.State.Error)
     }
 }

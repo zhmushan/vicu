@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "source": "vicuTests/RequestSigningTests.swift",
+  "spec": "VICU-SIG-V1",
+  "empty_body_digest": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
+  "canonical_vectors": [
+    {
+      "name": "official_spec_get_quotes",
+      "method": "POST",
+      "target": "/vicu.app.v1.MarketService/GetQuotes",
+      "body_utf8": "{\"symbols\":[\"AAPL.US\"]}",
+      "access_token": "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUifQ.eyJzdWIiOiJleGFtcGxlIn0.c2lnbmF0dXJl",
+      "timestamp": "1764403200",
+      "nonce": "x3Jt1q9kVbN0aZr8wPyE4LmQ",
+      "expected_body_digest": "iiRXsgN9EJxGSa__brCmIpXjr8Joeq9FXuNUXo5K6To",
+      "expected_token_digest": "rueNagCAomyNbsMxMpLbfVV40e5FDQYw4dO2cgOwxlU",
+      "expected_canonical": "VICU-SIG-V1\nPOST\n/vicu.app.v1.MarketService/GetQuotes\n1764403200\nx3Jt1q9kVbN0aZr8wPyE4LmQ\niiRXsgN9EJxGSa__brCmIpXjr8Joeq9FXuNUXo5K6To\nrueNagCAomyNbsMxMpLbfVV40e5FDQYw4dO2cgOwxlU",
+      "expected_canonical_digest": "uculMpwxbCFe3DdZWP9Nrgg6PQPYJZ-ci_WbBj9bzOk"
+    },
+    {
+      "name": "empty_body_and_no_access_token_ws_quotes",
+      "method": "get",
+      "target": "/ws/v1/market/quotes?symbols=AAPL.US",
+      "body_utf8": "",
+      "access_token": null,
+      "timestamp": "1764403200",
+      "nonce": "x3Jt1q9kVbN0aZr8wPyE4LmQ",
+      "expected_body_digest": "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",
+      "expected_token_digest": "",
+      "expected_canonical": "VICU-SIG-V1\nGET\n/ws/v1/market/quotes?symbols=AAPL.US\n1764403200\nx3Jt1q9kVbN0aZr8wPyE4LmQ\n47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU\n",
+      "expected_canonical_digest": null
+    }
+  ],
+  "target_extraction_vectors": [
+    {
+      "url": "https://api.vicu.trading",
+      "expected_target": "/"
+    },
+    {
+      "url": "https://api.vicu.trading/vicu.auth.v1.AuthService/Refresh",
+      "expected_target": "/vicu.auth.v1.AuthService/Refresh"
+    },
+    {
+      "url": "https://api.vicu.trading/ws/v1/market/quotes?symbols=AAPL.US&feed=iex",
+      "expected_target": "/ws/v1/market/quotes?symbols=AAPL.US&feed=iex"
+    }
+  ],
+  "bearer_extraction_vectors": [
+    {
+      "header": null,
+      "expected_token": null
+    },
+    {
+      "header": "Basic abc",
+      "expected_token": null
+    },
+    {
+      "header": "Bearer ",
+      "expected_token": null
+    },
+    {
+      "header": "Bearer my.jwt.token",
+      "expected_token": "my.jwt.token"
+    }
+  ],
+  "nonce_validation_vectors": [
+    {
+      "nonce": "x3Jt1q9kVbN0aZr8wPyE4LmQ",
+      "valid": true
+    },
+    {
+      "nonce": "short",
+      "valid": false
+    },
+    {
+      "nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "valid": false
+    },
+    {
+      "nonce": "invalid+chars/here==",
+      "valid": false
+    }
+  ],
+  "error_info_vectors": [
+    {
+      "reason": "CLOCK_SKEW",
+      "domain": "vicu.trading",
+      "metadata": {
+        "server_time": "1764403200"
+      },
+      "expected_can_retry": true,
+      "expected_requires_reauth": false
+    },
+    {
+      "reason": "SESSION_ENDED",
+      "domain": "vicu.trading",
+      "metadata": {},
+      "expected_can_retry": false,
+      "expected_requires_reauth": true
+    },
+    {
+      "reason": "DEVICE_BINDING_REQUIRED",
+      "domain": "vicu.trading",
+      "metadata": {},
+      "expected_can_retry": false,
+      "expected_requires_reauth": true
+    },
+    {
+      "reason": "NONCE_REPLAYED",
+      "domain": "vicu.trading",
+      "metadata": {},
+      "expected_can_retry": true,
+      "expected_requires_reauth": false
+    },
+    {
+      "reason": "SIGNATURE_CHECK_UNAVAILABLE",
+      "domain": "vicu.trading",
+      "metadata": {},
+      "expected_can_retry": false,
+      "expected_requires_reauth": false
+    }
+  ]
+}

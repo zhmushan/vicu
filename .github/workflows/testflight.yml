@@ -17,6 +17,8 @@ concurrency:
 
 permissions:
   contents: read
+  # To list the build numbers earlier runs recorded (see "Pick build number").
+  actions: read
 
 env:
   SCHEME: vicu
@@ -59,10 +61,13 @@ jobs:
 
       # Next number after the highest build already uploaded for this version,
       # or the project's build number if that is higher (e.g. a new version).
+      # App Store Connect lists an upload only minutes later, so the numbers
+      # recorded by "Record uploaded build number" count as uploaded too.
       - name: Pick build number
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SETTINGS=$(xcodebuild -showBuildSettings -project "$PROJECT" -scheme "$SCHEME" \
@@ -72,6 +77,15 @@ jobs:
           BUILD_NUMBER=$(ruby .github/scripts/next-build-number.rb "$BUNDLE_ID" "$MARKETING_VERSION" "$PROJECT_BUILD")
           echo "MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+
+      # The runner has no signing keys, so Xcode creates a development certificate
+      # during Archive. Record what exists first; "Revoke this run's signing
+      # certificates" removes only what was added, so the account never fills up.
+      - name: Record existing signing certificates
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: ruby .github/scripts/signing-certificates.rb snapshot "$RUNNER_TEMP/certificates-before.json"
 
       - name: Archive
         env:
@@ -112,6 +126,28 @@ jobs:
             echo "- Build: \`$MARKETING_VERSION ($BUILD_NUMBER)\`"
             echo "- Commit: \`${GITHUB_SHA::7}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Visible to the next run at once, unlike the build in App Store Connect.
+      - name: Write uploaded build number
+        run: echo "$MARKETING_VERSION ($BUILD_NUMBER) ${GITHUB_SHA::7}" > "$RUNNER_TEMP/testflight-build.txt"
+
+      - name: Record uploaded build number
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-build-${{ env.MARKETING_VERSION }}-${{ env.BUILD_NUMBER }}
+          path: ${{ runner.temp }}/testflight-build.txt
+          retention-days: 7
+
+      # Runs after a failed or cancelled build too. Does nothing if the snapshot was never taken.
+      - name: Revoke this run's signing certificates
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [ -n "${ASC_KEY_PATH:-}" ] && [ -f "$ASC_KEY_PATH" ]; then
+            ruby .github/scripts/signing-certificates.rb cleanup "$RUNNER_TEMP/certificates-before.json"
+          fi
 
       - name: Remove API key
         if: always()

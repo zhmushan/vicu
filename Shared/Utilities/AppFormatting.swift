@@ -47,11 +47,10 @@ enum AppFormatter {
             return placeholder
         }
 
-        return money(
-            NSDecimalNumber(decimal: value).doubleValue,
-            currencyCode: currencyCode,
-            fractionLength: fractionLength,
-            placeholder: placeholder
+        return value.formatted(
+            .currency(code: currencyCode)
+                .precision(.fractionLength(fractionLength))
+                .locale(moneyLocale)
         )
     }
 
@@ -195,7 +194,7 @@ enum AppFormatter {
     }
 
     static func percent(_ value: Double, fractionLength: Int = 2) -> String {
-        let normalized = value == 0 ? 0 : value
+        let normalized = normalizeZero(value, percentFractionLength: fractionLength)
         return normalized.formatted(.percent.precision(.fractionLength(fractionLength)))
     }
 
@@ -208,9 +207,18 @@ enum AppFormatter {
             return placeholder
         }
 
-        let normalized = value == 0 ? 0 : value
+        let normalized = normalizeZero(value, percentFractionLength: fractionLength)
         let sign = normalized >= 0 ? "+" : ""
         return "\(sign)\(percent(normalized, fractionLength: fractionLength))"
+    }
+
+    private static func normalizeZero(_ value: Double, percentFractionLength: Int) -> Double {
+        guard value.isFinite else {
+            return value
+        }
+
+        let scale = pow(10.0, Double(max(percentFractionLength, 0) + 2))
+        return (value * scale).rounded() == 0 ? 0 : value
     }
 
     static func numberText(_ value: String?, placeholder: String = AppFormatter.placeholder) -> String {

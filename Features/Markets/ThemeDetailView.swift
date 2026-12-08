@@ -11,6 +11,7 @@ struct ThemeDetailView: View {
     @State private var errorMessage: String?
     @State private var memberSort: ThemeMemberSort = .editorial
     @State private var isCopilotPresented = false
+    @State private var sharePayload: ThemeSharePayload?
     @State private var isBriefDetailPresented = false
     @State private var selectedSymbolDestination: String?
     /// True while the server's news-grounded brief has not arrived yet.
@@ -100,11 +101,21 @@ struct ThemeDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    sharePayload = makeSharePayload()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(detail == nil || activeQuote == nil)
+                .accessibilityLabel(L10n.Common.share)
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     isCopilotPresented = true
                 } label: {
                     Image(systemName: AppIcon.Intelligence.copilot)
                 }
-                .accessibilityLabel(L10n.Markets.copilotTitle)
+                .accessibilityLabel(L10n.Assistant.title)
             }
         }
         .navigationDestination(item: $selectedSymbolDestination) { symbol in
@@ -113,37 +124,25 @@ struct ThemeDetailView: View {
         .navigationDestination(isPresented: $isBriefDetailPresented) {
             ThemeBriefDetailView(slug: initialTheme.slug, themeName: activeTheme.localizedName(locale: locale))
         }
+        .sheet(item: $sharePayload) { payload in
+            ThemeShareSheet(payload: payload)
+                .presentationDetents([.height(720)])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $isCopilotPresented) {
-            let exposures = app.services.marketIntelligence.computePortfolioExposures(
-                positions: app.portfolio.positions,
-                themes: app.investmentThemes,
-                detailsBySlug: app.themeDetailsBySlug
-            )
-            let pulse = app.services.marketIntelligence.buildPulse(
-                overview: app.cachedMarketOverview,
-                themes: app.investmentThemes,
-                exposures: exposures,
-                locale: locale
-            )
-            MarketAICopilotSheet(
-                overview: app.cachedMarketOverview,
-                themes: app.investmentThemes,
-                focusedTheme: detail,
-                exposures: exposures,
-                pulse: pulse,
-                initialPrompt: nil,
-                onSelectDestination: { destination in
-                    isCopilotPresented = false
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(220))
-                        if case .asset(let symbol) = destination {
-                            selectedSymbolDestination = symbol
-                        }
+            VicuAssistantSheet(
+                launch: AssistantLaunch(
+                    scope: .theme(slug: initialTheme.slug, name: activeTheme.localizedName(locale: locale))
+                )
+            ) { destination in
+                isCopilotPresented = false
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(220))
+                    if case .asset(let symbol) = destination {
+                        selectedSymbolDestination = symbol
                     }
                 }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            }
         }
         .task(id: initialTheme.slug) {
             if detail == nil {
@@ -540,6 +539,21 @@ struct ThemeDetailView: View {
         )
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
+    }
+
+    /// A fixed snapshot for the share card, taken when the user asks to share.
+    private func makeSharePayload() -> ThemeSharePayload? {
+        guard let detail, let activeQuote else { return nil }
+        return ThemeSharePayload(
+            theme: activeTheme,
+            quote: activeQuote,
+            members: detail.members,
+            cloudBrief: app.cloudThemeBriefsBySlug[detail.theme.slug],
+            locale: locale,
+            sessionIntervals: app.cachedMarketOverview.map {
+                MarketSessionSchedule.intervals(from: $0.calendar, overnightDays: $0.overnightCalendar)
+            } ?? []
+        )
     }
 
     private var sessionMetaLine: String {

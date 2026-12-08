@@ -36,9 +36,8 @@ struct MarketsView: View {
     @State private var themeShelfSort: ThemeShelfSort = .gainers
     @State private var searchStore = MarketSearchStore()
     @State private var isThemesDirectoryPresented = false
-    @State private var copilotLaunch: MarketCopilotLaunchRequest?
-    @State private var isPulseDetailPresented = false
-    @State private var isTemperatureDetailPresented = false
+    @State private var assistantLaunch: AssistantLaunch?
+    @State private var isDynamicsDetailPresented = false
 
     private var overview: MarketOverview? {
         app.cachedMarketOverview
@@ -148,34 +147,21 @@ struct MarketsView: View {
         .navigationDestination(isPresented: $isThemesDirectoryPresented) {
             ThemesDirectoryView()
         }
-        .navigationDestination(isPresented: $isPulseDetailPresented) {
-            MarketPulseDetailView(
+        .navigationDestination(isPresented: $isDynamicsDetailPresented) {
+            MarketDynamicsDetailView(
                 onAskCopilot: {
-                    copilotLaunch = MarketCopilotLaunchRequest(initialPrompt: nil)
+                    assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
                 }
             )
         }
-        .navigationDestination(isPresented: $isTemperatureDetailPresented) {
-            MarketTemperatureDetailView()
-        }
-        .sheet(item: $copilotLaunch) { launch in
-            MarketAICopilotSheet(
-                overview: overview,
-                themes: app.investmentThemes,
-                focusedTheme: nil,
-                exposures: portfolioExposures,
-                pulse: pulseSnapshot,
-                initialPrompt: launch.initialPrompt,
-                onSelectDestination: { destination in
-                    copilotLaunch = nil
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(220))
-                        handleCopilotDestination(destination)
-                    }
+        .sheet(item: $assistantLaunch) { launch in
+            VicuAssistantSheet(launch: launch) { destination in
+                assistantLaunch = nil
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(220))
+                    handleAssistantDestination(destination)
                 }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            }
         }
         .toolbar {
             if app.hasCredentials, !(showsWatchlist && isEditingWatchlist) {
@@ -196,11 +182,11 @@ struct MarketsView: View {
             if !showsWatchlist {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        copilotLaunch = MarketCopilotLaunchRequest(initialPrompt: nil)
+                        assistantLaunch = AssistantLaunch(scope: .market)
                     } label: {
                         Image(systemName: AppIcon.Intelligence.copilot)
                     }
-                    .accessibilityLabel(L10n.Markets.copilotTitle)
+                    .accessibilityLabel(L10n.Assistant.title)
                 }
             }
         }
@@ -270,27 +256,19 @@ struct MarketsView: View {
                 )
             }
 
-            if let temperature = app.cloudMarketTemperature {
-                MarketTemperatureCard(temperature: temperature) {
-                    isTemperatureDetailPresented = true
-                }
-            }
-
-            AIMarketPulseCard(
+            MarketDynamicsCard(
                 pulse: pulseSnapshot,
                 cloud: app.cloudMarketPulse,
+                temperature: app.cloudMarketTemperature,
                 updatedAt: app.investmentThemesUpdatedAt ?? app.cachedMarketOverviewAt,
                 onSelectTheme: { slug in
                     openTheme(slug: slug)
                 },
                 onAskCopilot: {
-                    copilotLaunch = MarketCopilotLaunchRequest(initialPrompt: nil)
+                    assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
                 },
                 onOpenDetail: {
-                    isPulseDetailPresented = true
-                },
-                themeName: { slug in
-                    app.investmentThemes.first(where: { $0.slug == slug })?.localizedName(locale: app.preferredLocale) ?? slug
+                    isDynamicsDetailPresented = true
                 }
             )
 
@@ -347,7 +325,7 @@ struct MarketsView: View {
         }
     }
 
-    private func handleCopilotDestination(_ destination: MarketCopilotActionDestination) {
+    private func handleAssistantDestination(_ destination: AssistantDestination) {
         switch destination {
         case .theme(let slug):
             openTheme(slug: slug)
@@ -499,11 +477,6 @@ private extension MarketsView {
 
         toastCenter.showErrorMessage(message)
     }
-}
-
-private struct MarketCopilotLaunchRequest: Identifiable {
-    let id = UUID()
-    let initialPrompt: String?
 }
 
 struct ThemeNavigationDestination: Identifiable, Hashable {

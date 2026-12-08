@@ -26,10 +26,15 @@ enum class OrderPositionIntent(val rawValue: String) {
 enum class OrderType(val rawValue: String) {
     MARKET("market"),
     LIMIT("limit"),
+    STOP("stop"),
+    STOP_LIMIT("stop_limit"),
     ;
 
     val requiresLimitPrice: Boolean
-        get() = this == LIMIT
+        get() = this == LIMIT || this == STOP_LIMIT
+
+    val requiresStopPrice: Boolean
+        get() = this == STOP || this == STOP_LIMIT
 }
 
 enum class TimeInForce(val rawValue: String) {
@@ -61,6 +66,10 @@ sealed class OrderDraftError(message: String) : IllegalArgumentException(message
     data object InvalidLimitPrice : OrderDraftError("Limit price must be greater than 0.")
     data object InvalidLimitPriceIncrement :
         OrderDraftError("Limit price supports up to 2 decimals at $1+, or 4 decimals below $1.")
+    data object MissingStopPrice : OrderDraftError("Enter a stop price.")
+    data object InvalidStopPrice : OrderDraftError("Stop price must be greater than 0.")
+    data object InvalidStopPriceIncrement :
+        OrderDraftError("Stop price supports up to 2 decimals at $1+, or 4 decimals below $1.")
     data object NotionalRequiresDay : OrderDraftError("Notional orders require DAY time in force.")
     data object ExtendedHoursRequiresLimitDayOrGtc :
         OrderDraftError("Extended hours requires a limit order with DAY or GTC time in force.")
@@ -98,6 +107,7 @@ data class OrderDraft(
     val quantityText: String = "",
     val notionalText: String = "",
     val limitPriceText: String = "",
+    val stopPriceText: String = "",
     val extendedHours: Boolean = false,
     val positionIntent: OrderPositionIntent? = null,
     val takeProfitStopLossEnabled: Boolean = false,
@@ -146,6 +156,11 @@ data class OrderDraft(
         } else {
             ""
         }
+        val stopPrice = if (orderType.requiresStopPrice) {
+            normalizeLocaleDecimalText(stopPriceText)
+        } else {
+            ""
+        }
 
         if (quantity.isEmpty() && notional.isEmpty()) {
             throw OrderDraftError.MissingSize
@@ -161,6 +176,9 @@ data class OrderDraft(
 
         if (notional.isNotEmpty()) {
             requirePositiveDecimal(notional, OrderDraftError.InvalidNotional)
+            if (orderType != OrderType.MARKET) {
+                throw OrderDraftError.NotionalRequiresDay
+            }
             if (timeInForce != TimeInForce.DAY) {
                 throw OrderDraftError.NotionalRequiresDay
             }
@@ -173,6 +191,15 @@ data class OrderDraft(
         if (limitPrice.isNotEmpty()) {
             requirePositiveDecimal(limitPrice, OrderDraftError.InvalidLimitPrice)
             requireValidPriceIncrement(limitPrice, OrderDraftError.InvalidLimitPriceIncrement)
+        }
+
+        if (orderType.requiresStopPrice && stopPrice.isEmpty()) {
+            throw OrderDraftError.MissingStopPrice
+        }
+
+        if (stopPrice.isNotEmpty()) {
+            requirePositiveDecimal(stopPrice, OrderDraftError.InvalidStopPrice)
+            requireValidPriceIncrement(stopPrice, OrderDraftError.InvalidStopPriceIncrement)
         }
 
         if (extendedHours && (orderType != OrderType.LIMIT || (timeInForce != TimeInForce.DAY && timeInForce != TimeInForce.GTC))) {
@@ -240,7 +267,7 @@ data class OrderDraft(
             positionIntent = positionIntent?.rawValue,
             timeInForce = timeInForce.rawValue,
             limitPrice = NumberText.nilIfEmpty(limitPrice),
-            stopPrice = null,
+            stopPrice = NumberText.nilIfEmpty(stopPrice),
             trailPrice = null,
             trailPercent = null,
             extendedHours = if (extendedHours) true else null,
@@ -262,6 +289,15 @@ data class OrderDraft(
                 trimmed
             }
             return NumberText.trimTrailingZeros(normalized)
+        }
+
+        fun isValidPriceIncrement(text: String): Boolean {
+            val normalized = normalizeLocaleDecimalText(text)
+            val value = NumberParser.decimal(normalized) ?: return false
+            if (value <= BigDecimal.ZERO) return false
+            val dotIndex = normalized.indexOf('.')
+            val fractionLength = if (dotIndex >= 0) normalized.length - dotIndex - 1 else 0
+            return if (value >= BigDecimal.ONE) fractionLength <= 2 else fractionLength <= 4
         }
 
         fun normalizedSizeText(text: String): String {
@@ -328,13 +364,19 @@ data class OrderDraft(
 enum class OrderValidationIssueKind {
     GENERIC,
     MISSING_INPUT,
+    MISSING_TAKE_PROFIT_OR_STOP_LOSS,
+    INVALID_TAKE_PROFIT_STOP_LOSS,
     NOTIONAL_BELOW_MINIMUM,
+    NOTIONAL_BELOW_ONE_SHARE,
     BUY_EXCEEDS_BUYING_POWER,
     SELL_EXCEEDS_POSITION,
     SHORT_EXCEEDS_BUYING_POWER,
     FRACTIONAL_SHORT_UNSUPPORTED,
     FRACTIONAL_REQUIRES_DAY,
     NOTIONAL_REQUIRES_DAY,
+    ACCOUNT_TRADING_BLOCKED,
+    ASSET_NOT_TRADABLE,
+    ASSET_NOT_FRACTIONABLE,
 }
 
 data class OrderValidationIssue(
@@ -512,6 +554,17 @@ object OrderSizingValidator {
         return draft
     }
 
+    fun stepPrice(base: BigDecimal, steps: Int): BigDecimal {
+        val tick = if (base >= BigDecimal.ONE) BigDecimal("0.01") else BigDecimal("0.0001")
+        val minimumPrice = BigDecimal("0.0001")
+        return base.add(tick.multiply(BigDecimal(steps))).max(minimumPrice)
+    }
+
+    fun apiPriceString(value: BigDecimal): String {
+        val scale = if (value >= BigDecimal.ONE) 2 else 4
+        return NumberText.trimTrailingZeros(value.setScale(scale, RoundingMode.HALF_UP).toPlainString())
+    }
+
     fun validate(
         draft: OrderDraft,
         account: AlpacaAccount?,
@@ -530,12 +583,63 @@ object OrderSizingValidator {
             assetSupportsExtendedHoursFractional = asset?.attributes?.contains("fractional_eh_enabled") ?: true,
         )
 
+        try {
+            wireDraft.requestPayload()
+        } catch (err: OrderDraftError) {
+            val issueKind = when (err) {
+                OrderDraftError.MissingSize -> {
+                    val usesWholeNotional = !allowsFractionalShares &&
+                        draft.orderType == OrderType.MARKET &&
+                        (NumberParser.decimal(OrderDraft.normalizedSizeText(draft.notionalText)) ?: BigDecimal.ZERO) > BigDecimal.ZERO
+                    if (usesWholeNotional && executionPrice != null && executionPrice > BigDecimal.ZERO) {
+                        OrderValidationIssueKind.NOTIONAL_BELOW_ONE_SHARE
+                    } else {
+                        OrderValidationIssueKind.MISSING_INPUT
+                    }
+                }
+                OrderDraftError.MissingTakeProfitOrStopLoss -> OrderValidationIssueKind.MISSING_TAKE_PROFIT_OR_STOP_LOSS
+                OrderDraftError.InvalidTakeProfitPrice,
+                OrderDraftError.InvalidTakeProfitPriceIncrement,
+                OrderDraftError.TakeProfitMustBeAboveLimitPrice,
+                OrderDraftError.TakeProfitMustBeBelowLimitPrice,
+                OrderDraftError.InvalidStopLossPrice,
+                OrderDraftError.InvalidStopLossPriceIncrement,
+                OrderDraftError.StopLossMustBeBelowLimitPrice,
+                OrderDraftError.StopLossMustBeAboveLimitPrice -> OrderValidationIssueKind.INVALID_TAKE_PROFIT_STOP_LOSS
+                OrderDraftError.NotionalRequiresDay -> OrderValidationIssueKind.NOTIONAL_REQUIRES_DAY
+                else -> OrderValidationIssueKind.GENERIC
+            }
+            val message = if (issueKind == OrderValidationIssueKind.NOTIONAL_BELOW_ONE_SHARE) {
+                "Amount is less than 1 whole share."
+            } else {
+                err.message.orEmpty()
+            }
+            issues += OrderValidationIssue(issueKind, message)
+        }
+
+        if (account != null &&
+            (account.tradingBlocked == true || account.accountBlocked == true || account.tradeSuspendedByUser == true)
+        ) {
+            issues += OrderValidationIssue(
+                OrderValidationIssueKind.ACCOUNT_TRADING_BLOCKED,
+                "Account trading is blocked.",
+            )
+        }
+
+        if (asset != null &&
+            (asset.tradable == false || (!asset.status.isNullOrBlank() && !asset.status.equals("active", ignoreCase = true)))
+        ) {
+            issues += OrderValidationIssue(
+                OrderValidationIssueKind.ASSET_NOT_TRADABLE,
+                "Asset is not tradable.",
+            )
+        }
+
         val qty = NumberParser.decimal(OrderDraft.normalizedSizeText(wireDraft.quantityText))
         val notional = NumberParser.decimal(OrderDraft.normalizedSizeText(wireDraft.notionalText))
 
         if (qty == null && notional == null) {
-            issues += OrderValidationIssue(OrderValidationIssueKind.MISSING_INPUT, OrderDraftError.MissingSize.message.orEmpty())
-            return OrderValidationResult(issues)
+            return OrderValidationResult(issues.distinct())
         }
 
         if (notional != null && notional < MINIMUM_NOTIONAL) {
@@ -546,14 +650,26 @@ object OrderSizingValidator {
         }
 
         val usesFractionalQty = qty != null && qty.stripTrailingZeros().scale() > 0
+        if (asset?.fractionable == false && (usesFractionalQty || notional != null)) {
+            issues += OrderValidationIssue(OrderValidationIssueKind.ASSET_NOT_FRACTIONABLE, "Asset is not fractionable.")
+        }
+        val supportsExtendedFractional = asset?.attributes?.contains("fractional_eh_enabled") ?: true
+        if (wireDraft.extendedHours && !supportsExtendedFractional && (usesFractionalQty || notional != null)) {
+            issues += OrderValidationIssue(OrderValidationIssueKind.ASSET_NOT_FRACTIONABLE, "Asset is not fractionable.")
+        }
         if (usesFractionalQty && wireDraft.timeInForce != TimeInForce.DAY) {
             issues += OrderValidationIssue(OrderValidationIssueKind.FRACTIONAL_REQUIRES_DAY, "Fractional orders require DAY time in force.")
         }
 
-        val unitPrice = if (wireDraft.orderType == OrderType.LIMIT) {
-            NumberParser.decimal(OrderDraft.normalizeLocaleDecimalText(wireDraft.limitPriceText)) ?: executionPrice
-        } else {
-            executionPrice
+        val unitPrice = when (wireDraft.orderType) {
+            OrderType.LIMIT -> NumberParser.decimal(OrderDraft.normalizeLocaleDecimalText(wireDraft.limitPriceText)) ?: executionPrice
+            OrderType.STOP -> NumberParser.decimal(OrderDraft.normalizeLocaleDecimalText(wireDraft.stopPriceText)) ?: executionPrice
+            OrderType.STOP_LIMIT -> {
+                NumberParser.decimal(OrderDraft.normalizeLocaleDecimalText(wireDraft.limitPriceText))
+                    ?: NumberParser.decimal(OrderDraft.normalizeLocaleDecimalText(wireDraft.stopPriceText))
+                    ?: executionPrice
+            }
+            OrderType.MARKET -> executionPrice
         }
         val estimatedValue = notional ?: if (qty != null && unitPrice != null) qty.multiply(unitPrice) else null
 
@@ -590,12 +706,6 @@ object OrderSizingValidator {
                     }
                 }
             }
-        }
-
-        try {
-            wireDraft.requestPayload()
-        } catch (err: OrderDraftError) {
-            issues += OrderValidationIssue(OrderValidationIssueKind.GENERIC, err.message.orEmpty())
         }
 
         return OrderValidationResult(issues.distinct())

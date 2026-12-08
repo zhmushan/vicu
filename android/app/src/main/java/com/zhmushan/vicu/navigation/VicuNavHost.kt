@@ -54,8 +54,8 @@ import com.zhmushan.vicu.core.designsystem.VicuIcons
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
 import com.zhmushan.vicu.core.model.BigDecimalMath
+import com.zhmushan.vicu.core.model.OrderSide
 import com.zhmushan.vicu.feature.asset.AssetDetailScreen
-import com.zhmushan.vicu.feature.asset.TradeTicketPlaceholderScreen
 import com.zhmushan.vicu.feature.home.AccountActivityScreen
 import com.zhmushan.vicu.feature.home.AccountDetailScreen
 import com.zhmushan.vicu.feature.home.PortfolioHomeScreen
@@ -65,8 +65,10 @@ import com.zhmushan.vicu.feature.markets.ThemeDetailScreen
 import com.zhmushan.vicu.feature.markets.ThemesDirectoryScreen
 import com.zhmushan.vicu.feature.more.MoreSettingsScreen
 import com.zhmushan.vicu.feature.onboarding.LoginScreen
-import com.zhmushan.vicu.feature.orders.OrdersPlaceholderScreen
+import com.zhmushan.vicu.feature.orders.OrderDetailScreen
+import com.zhmushan.vicu.feature.orders.OrdersScreen
 import com.zhmushan.vicu.feature.search.MarketSearchScreen
+import com.zhmushan.vicu.feature.trade.TradeScreen
 import com.zhmushan.vicu.feature.watchlists.WatchlistsScreen
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -85,6 +87,7 @@ object VicuRoutes {
     const val ASSET_DETAIL = "asset/{symbol}"
     const val TRADE_TICKET = "trade/{symbol}/{side}?price={price}"
     const val ORDERS = "orders"
+    const val ORDER_DETAIL = "order/{orderId}"
     const val MORE = "more"
 
     fun themeDetailRoute(slug: String): String = "themes/${Uri.encode(slug)}"
@@ -93,6 +96,7 @@ object VicuRoutes {
         val base = "trade/${Uri.encode(symbol.trim().uppercase())}/${Uri.encode(side.lowercase())}"
         return if (!price.isNullOrBlank()) "$base?price=${Uri.encode(price)}" else base
     }
+    fun orderDetailRoute(orderId: String): String = "order/${Uri.encode(orderId)}"
 }
 
 enum class VicuTabItem(
@@ -202,6 +206,9 @@ fun VicuRootNavHost(
                             launchSingleTop = true
                             restoreState = true
                         }
+                    },
+                    onOpenOrder = { orderId ->
+                        navController.navigate(VicuRoutes.orderDetailRoute(orderId))
                     },
                     onOpenAssetDetail = { sym ->
                         navController.navigate(VicuRoutes.assetDetailRoute(sym))
@@ -395,25 +402,80 @@ fun VicuRootNavHost(
                 val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
                 val rawSide = Uri.decode(entry.arguments?.getString("side").orEmpty()).lowercase()
                 val rawPrice = entry.arguments?.getString("price")?.let(Uri::decode)
-                val position = uiState.portfolio.positions.firstOrNull { it.symbol.equals(rawSym, ignoreCase = true) }
-                val liveQuote = uiState.markets.liveQuotesBySymbol[rawSym] ?: watchlistsState.quotesBySymbol[rawSym]
-                val lastPrice = rawPrice?.let { BigDecimalMath.parseFinite(it) }
-                    ?: liveQuote?.effectivePrice
-                    ?: liveQuote?.lastDone
-                    ?: position?.currentPriceDecimal
-                TradeTicketPlaceholderScreen(
-                    symbol = rawSym,
-                    side = rawSide,
-                    lastPrice = lastPrice,
-                    account = uiState.portfolio.account,
-                    position = position,
+                val initialSide = if (rawSide.equals("sell", ignoreCase = true)) OrderSide.SELL else OrderSide.BUY
+                val seedPrice = rawPrice?.let { BigDecimalMath.parseFinite(it) }
+                val tradeScope = rememberCoroutineScope()
+                val store = remember(
+                    rawSym,
+                    initialSide,
+                    uiState.isDemoMode,
+                    uiState.activeAccountContext,
+                ) {
+                    viewModel.createTradeStore(
+                        symbol = rawSym,
+                        initialSide = initialSide,
+                        seedPrice = seedPrice,
+                        scope = tradeScope,
+                    )
+                }
+                LaunchedEffect(store, uiState.allowsFractionalShares) {
+                    store.updateAllowsFractionalShares(uiState.allowsFractionalShares)
+                }
+                TradeScreen(
+                    store = store,
                     resources = resources,
+                    onSubscribeStream = viewModel::subscribeAssetDetailStream,
+                    onUnsubscribeStream = viewModel::unsubscribeAssetDetailStream,
                     onBack = { navController.popBackStack() },
+                    onOrderSubmitted = { orderId ->
+                        navController.navigate(VicuRoutes.orderDetailRoute(orderId)) {
+                            popUpTo(VicuRoutes.TRADE_TICKET) { inclusive = true }
+                        }
+                    },
                 )
             }
 
             composable(VicuRoutes.ORDERS) {
-                OrdersPlaceholderScreen(resources = resources)
+                OrdersScreen(
+                    portfolio = uiState.portfolio,
+                    tradeUpdateStatus = uiState.tradeUpdateStatus,
+                    liveQuotesBySymbol = uiState.markets.liveQuotesBySymbol,
+                    isDemoMode = uiState.isDemoMode,
+                    hazeState = hazeState,
+                    resources = resources,
+                    onRefresh = viewModel::refreshPortfolio,
+                    onOpenOrderDetail = { orderId ->
+                        navController.navigate(VicuRoutes.orderDetailRoute(orderId))
+                    },
+                    onReplaceOrder = viewModel::replaceOrder,
+                    onCancelOrder = viewModel::cancelOrder,
+                )
+            }
+
+            composable(
+                route = VicuRoutes.ORDER_DETAIL,
+                arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+            ) { entry ->
+                val orderId = Uri.decode(entry.arguments?.getString("orderId").orEmpty())
+                val cachedOrder = uiState.portfolio.recentOrders.firstOrNull { it.id == orderId }
+                OrderDetailScreen(
+                    orderId = orderId,
+                    cachedOrder = cachedOrder,
+                    liveQuotesBySymbol = uiState.markets.liveQuotesBySymbol,
+                    isDemoMode = uiState.isDemoMode,
+                    resources = resources,
+                    onFetchOrder = viewModel::fetchOrderDetail,
+                    onFetchSymbolOrders = viewModel::fetchSymbolOrders,
+                    onReplaceOrder = viewModel::replaceOrder,
+                    onCancelOrder = viewModel::cancelOrder,
+                    onOpenOrderDetail = { nextOrderId ->
+                        navController.navigate(VicuRoutes.orderDetailRoute(nextOrderId))
+                    },
+                    onOpenAssetDetail = { sym ->
+                        navController.navigate(VicuRoutes.assetDetailRoute(sym))
+                    },
+                    onBack = { navController.popBackStack() },
+                )
             }
 
             composable(VicuRoutes.MORE) {

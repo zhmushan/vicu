@@ -340,6 +340,10 @@ class AppPreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_DEMO_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_DEMO_MODE, value).apply()
 
+    var allowsFractionalShares: Boolean
+        get() = prefs.getBoolean(KEY_ALLOWS_FRACTIONAL_SHARES, true)
+        set(value) = prefs.edit().putBoolean(KEY_ALLOWS_FRACTIONAL_SHARES, value).apply()
+
     fun getPreferredIdentityId(env: TradeEnvironment): String? =
         prefs.getString("preferred_identity_${env.rawValue}", null)?.takeIf { it.isNotBlank() }
 
@@ -413,6 +417,7 @@ class AppPreferencesStore(context: Context) {
         const val KEY_ENV = "trade_environment"
         const val KEY_MARKET_DATA_SOURCE = "market_data_source"
         const val KEY_DEMO_MODE = "demo_mode"
+        const val KEY_ALLOWS_FRACTIONAL_SHARES = "allows_fractional_shares"
         const val KEY_WATCHLIST_SORT = "watchlist_sort_order"
         const val KEY_WATCHLIST_CHANGE_DISPLAY = "watchlist_change_display"
         const val KEY_MARKETS_SEGMENT = "markets_segment"

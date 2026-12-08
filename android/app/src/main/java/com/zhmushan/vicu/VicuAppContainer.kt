@@ -7,6 +7,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import com.zhmushan.vicu.core.model.WatchlistChangeDisplay
 import com.zhmushan.vicu.core.model.WatchlistSortOrder
 import com.zhmushan.vicu.core.network.VicuEndpoints
+import com.zhmushan.vicu.core.network.alpaca.AlpacaActivityStreamClient
 import com.zhmushan.vicu.core.network.alpaca.AlpacaClient
 import com.zhmushan.vicu.core.network.alpaca.AlpacaService
 import com.zhmushan.vicu.core.network.alpaca.AlpacaStockStreamClient
@@ -110,10 +111,12 @@ class VicuAppContainer(context: Context) {
 
     val vicuMarketStreamClient: VicuMarketStreamClient = VicuMarketStreamClient(serverClient)
     val alpacaStockStreamClient: AlpacaStockStreamClient = AlpacaStockStreamClient()
+    val alpacaActivityStreamClient: AlpacaActivityStreamClient = AlpacaActivityStreamClient()
 
     val realtimeCoordinator: RealtimeEventCoordinator = RealtimeEventCoordinator(
         vicuMarketStream = vicuMarketStreamClient,
         alpacaStockStream = alpacaStockStreamClient,
+        alpacaActivityStream = alpacaActivityStreamClient,
     )
 
     val brokerGateway: BrokerGateway = RoutingBrokerGateway(

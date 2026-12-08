@@ -13,6 +13,7 @@ import com.zhmushan.vicu.core.model.AlpacaNewsArticle
 import com.zhmushan.vicu.core.model.AlpacaNewsPage
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaSortDirection
 import com.zhmushan.vicu.core.model.AlpacaStockQuote
 import com.zhmushan.vicu.core.model.AlpacaStockQuotesPage
@@ -33,6 +34,7 @@ import com.zhmushan.vicu.core.model.SearchableAssetRecord
 import com.zhmushan.vicu.core.model.TradeEnvironment
 import com.zhmushan.vicu.core.network.VicuEndpoints
 import com.zhmushan.vicu.core.network.vicuserver.ApiClientError
+import com.zhmushan.vicu.core.network.vicuserver.BrokerError
 import com.zhmushan.vicu.core.network.vicuserver.VicuApiPaths
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -40,6 +42,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -81,7 +84,13 @@ interface AlpacaService {
         credentials: AlpacaCredentials,
     ): List<PortfolioHistoryPoint>
     suspend fun fetchRecentOrders(credentials: AlpacaCredentials): List<AlpacaOrder>
+    suspend fun fetchOrder(orderId: String, nested: Boolean = true, credentials: AlpacaCredentials): AlpacaOrder
     suspend fun submitOrder(draft: OrderDraft, clientOrderId: String?, credentials: AlpacaCredentials): AlpacaOrder
+    suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        credentials: AlpacaCredentials,
+    ): AlpacaOrder
     suspend fun cancelOrder(orderId: String, credentials: AlpacaCredentials)
     suspend fun fetchAccountActivities(
         activityTypes: List<String> = emptyList(),
@@ -354,28 +363,42 @@ class AlpacaClient(
             queryParams = mapOf("status" to "all", "limit" to "50", "direction" to "desc"),
         )
 
+    override suspend fun fetchOrder(
+        orderId: String,
+        nested: Boolean,
+        credentials: AlpacaCredentials,
+    ): AlpacaOrder = getJson(
+        path = VicuApiPaths.AlpacaTrading.order(orderId),
+        credentials = credentials,
+        queryParams = if (nested) mapOf("nested" to "true") else emptyMap(),
+    )
+
     override suspend fun submitOrder(
         draft: OrderDraft,
         clientOrderId: String?,
         credentials: AlpacaCredentials,
-    ): AlpacaOrder {
+    ): AlpacaOrder = executeOrderMutation {
         val payload = draft.requestPayload(clientOrderId)
-        val url = "${baseUrlProvider(credentials.environment).trimEnd('/')}/${VicuApiPaths.AlpacaTrading.ORDERS}"
-        val bodyText = json.encodeToString(payload)
-        val response = executeSafe {
-            httpClient.post(url) {
-                header("APCA-API-KEY-ID", credentials.keyId)
-                header("APCA-API-SECRET-KEY", credentials.secretKey)
-                header("Accept", "application/json")
-                contentType(ContentType.Application.Json)
-                setBody(bodyText)
-            }
-        }
-        val bytes = validateResponse(response)
-        return json.decodeFromString(bytes.toString(Charsets.UTF_8))
+        postJson(
+            path = VicuApiPaths.AlpacaTrading.ORDERS,
+            bodyText = json.encodeToString(payload),
+            credentials = credentials,
+        )
     }
 
-    override suspend fun cancelOrder(orderId: String, credentials: AlpacaCredentials) {
+    override suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        credentials: AlpacaCredentials,
+    ): AlpacaOrder = executeOrderMutation {
+        patchJson(
+            path = VicuApiPaths.AlpacaTrading.order(orderId),
+            bodyText = json.encodeToString(request),
+            credentials = credentials,
+        )
+    }
+
+    override suspend fun cancelOrder(orderId: String, credentials: AlpacaCredentials) = executeOrderMutation {
         val url = "${baseUrlProvider(credentials.environment).trimEnd('/')}/${VicuApiPaths.AlpacaTrading.order(orderId)}"
         val response = executeSafe {
             httpClient.delete(url) {
@@ -385,6 +408,7 @@ class AlpacaClient(
             }
         }
         validateResponse(response)
+        Unit
     }
 
     override suspend fun fetchAccountActivities(
@@ -1170,6 +1194,44 @@ class AlpacaClient(
             json.decodeFromString(bytes.toString(Charsets.UTF_8))
         } catch (err: Throwable) {
             throw ApiClientError.DecodingFailed(T::class.simpleName ?: "Unknown", err.message ?: "decode error")
+        }
+    }
+
+    private suspend inline fun <reified T> patchJson(
+        path: String,
+        bodyText: String,
+        credentials: AlpacaCredentials,
+    ): T {
+        val base = baseUrlProvider(credentials.environment).trimEnd('/')
+        val url = "$base/${path.trimStart('/')}"
+        val response = executeSafe {
+            httpClient.patch(url) {
+                header("APCA-API-KEY-ID", credentials.keyId)
+                header("APCA-API-SECRET-KEY", credentials.secretKey)
+                header("Accept", "application/json")
+                contentType(ContentType.Application.Json)
+                setBody(bodyText)
+            }
+        }
+        val bytes = validateResponse(response)
+        return try {
+            json.decodeFromString(bytes.toString(Charsets.UTF_8))
+        } catch (err: Throwable) {
+            throw ApiClientError.DecodingFailed(T::class.simpleName ?: "Unknown", err.message ?: "decode error")
+        }
+    }
+
+    private suspend inline fun <T> executeOrderMutation(block: () -> T): T {
+        return try {
+            block()
+        } catch (err: ApiClientError.RequestFailed) {
+            when (err.statusCode) {
+                400, 403, 404, 422 -> throw BrokerError.BrokerRejected(err.message)
+                in 500..599 -> throw BrokerError.OutcomeUnknown
+                else -> throw err
+            }
+        } catch (_: ApiClientError.Transport) {
+            throw BrokerError.OutcomeUnknown
         }
     }
 

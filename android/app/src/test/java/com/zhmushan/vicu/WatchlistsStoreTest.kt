@@ -167,9 +167,22 @@ class WatchlistsStoreTest {
                 DemoMarketFixture.marketSchedule
             override suspend fun getPortfolioHistory(target: VicuAccountTargetDto, range: PortfolioHistoryRange): List<PortfolioHistoryPoint> =
                 emptyList()
-            override suspend fun listOrders(target: VicuAccountTargetDto, status: String, limit: Int): List<AlpacaOrder> = emptyList()
+            override suspend fun listOrders(
+                target: VicuAccountTargetDto,
+                status: String,
+                limit: Int,
+                symbols: List<String>?,
+                afterIso: String?,
+            ): List<AlpacaOrder> = emptyList()
+            override suspend fun getOrder(target: VicuAccountTargetDto, orderId: String, nested: Boolean): AlpacaOrder =
+                throw UnsupportedOperationException()
             override suspend fun placeOrder(target: VicuAccountTargetDto, draft: OrderDraft, clientOrderId: String?): AlpacaOrder =
                 throw UnsupportedOperationException()
+            override suspend fun replaceOrder(
+                target: VicuAccountTargetDto,
+                orderId: String,
+                request: com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest,
+            ): AlpacaOrder = throw UnsupportedOperationException()
             override suspend fun cancelOrder(target: VicuAccountTargetDto, orderId: String) = Unit
             override suspend fun listWatchlists(target: VicuAccountTargetDto): List<AlpacaWatchlist> = throw errorToThrow
             override suspend fun getWatchlist(target: VicuAccountTargetDto, watchlistId: String): AlpacaWatchlist = throw errorToThrow

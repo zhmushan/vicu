@@ -265,16 +265,87 @@ data class AlpacaOrder(
     private val normalizedStatus: String?
         get() = status?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
+    val normalizedType: String
+        get() = (type ?: orderType).orEmpty().trim().lowercase()
+
+    val isNotionalOrder: Boolean
+        get() = !notional.isNullOrBlank()
+
     private val isSupersededByReplacement: Boolean
         get() = !replacedBy.isNullOrBlank() || !replacedAt.isNullOrBlank()
 
     val isReplaced: Boolean
         get() = normalizedStatus == "replaced" || isSupersededByReplacement
 
+    val isOpenOrder: Boolean
+        get() = normalizedStatus in OPEN_STATUSES
+
+    val isClosedOrder: Boolean
+        get() = !isOpenOrder
+
     val supportsCancellation: Boolean
         get() = !isSupersededByReplacement && normalizedStatus in CANCELLABLE_STATUSES
 
+    val editablePriceField: AlpacaOrderPriceField?
+        get() = when (normalizedType) {
+            "limit" -> AlpacaOrderPriceField.LIMIT_PRICE
+            "stop" -> AlpacaOrderPriceField.STOP_PRICE
+            "stop_limit" -> if (limitPrice.isNullOrBlank() && !stopPrice.isNullOrBlank()) {
+                AlpacaOrderPriceField.STOP_PRICE
+            } else {
+                AlpacaOrderPriceField.LIMIT_PRICE
+            }
+            "trailing_stop" -> AlpacaOrderPriceField.TRAIL
+            else -> null
+        }
+
+    val supportsLimitPriceEditing: Boolean
+        get() = normalizedType == "limit" || normalizedType == "stop_limit"
+
+    val supportsStopPriceEditing: Boolean
+        get() = normalizedType == "stop" || normalizedType == "stop_limit"
+
+    val supportsPriceReplacement: Boolean
+        get() = editablePriceField != null &&
+            !isNotionalOrder &&
+            !isSupersededByReplacement &&
+            normalizedStatus in REPLACEABLE_STATUSES
+
+    val hasRowActions: Boolean
+        get() = supportsCancellation || supportsPriceReplacement
+
+    val fillProgressFraction: Float
+        get() {
+            if (normalizedStatus == "filled") return 1f
+            val total = NumberParser.decimal(quantity) ?: return 0f
+            val filled = NumberParser.decimal(filledQuantity) ?: return 0f
+            if (total <= BigDecimal.ZERO || filled <= BigDecimal.ZERO) return 0f
+            val ratio = BigDecimalMath.ratio(filled, total) ?: return 0f
+            return ratio.toFloat().coerceIn(0f, 1f)
+        }
+
     companion object {
+        val OPEN_STATUSES = setOf(
+            "accepted",
+            "accepted_for_bidding",
+            "new",
+            "pending_new",
+            "partially_filled",
+            "pending_cancel",
+            "pending_replace",
+            "held",
+            "stopped",
+            "suspended",
+            "calculated",
+        )
+
+        val CANCELED_STATUSES = setOf(
+            "canceled",
+            "rejected",
+            "expired",
+            "failed",
+        )
+
         private val CANCELLABLE_STATUSES = setOf(
             "accepted",
             "accepted_for_bidding",
@@ -286,6 +357,27 @@ data class AlpacaOrder(
             "suspended",
             "calculated",
         )
+
+        private val REPLACEABLE_STATUSES = setOf(
+            "new",
+            "partially_filled",
+            "accepted",
+            "pending_new",
+            "held",
+        )
+    }
+}
+
+enum class AlpacaOrderPriceField(val rawValue: String) {
+    LIMIT_PRICE("limitPrice"),
+    STOP_PRICE("stopPrice"),
+    TRAIL("trail"),
+    ;
+
+    fun currentValue(order: AlpacaOrder): String? = when (this) {
+        LIMIT_PRICE -> order.limitPrice
+        STOP_PRICE -> order.stopPrice
+        TRAIL -> order.trailPrice ?: order.trailPercent
     }
 }
 
@@ -329,7 +421,26 @@ data class AlpacaReplaceOrderRequest(
     @SerialName("stop_price") val stopPrice: String? = null,
     val trail: String? = null,
     @SerialName("client_order_id") val clientOrderId: String? = null,
-)
+) {
+    companion object {
+        fun modify(
+            limitPrice: String? = null,
+            stopPrice: String? = null,
+            trail: String? = null,
+            quantity: String? = null,
+            timeInForce: TimeInForce? = null,
+            clientOrderId: String? = null,
+        ): AlpacaReplaceOrderRequest = AlpacaReplaceOrderRequest(
+            qty = quantity?.takeIf { it.isNotBlank() },
+            notional = null,
+            timeInForce = timeInForce?.rawValue,
+            limitPrice = limitPrice?.takeIf { it.isNotBlank() },
+            stopPrice = stopPrice?.takeIf { it.isNotBlank() },
+            trail = trail?.takeIf { it.isNotBlank() },
+            clientOrderId = clientOrderId?.takeIf { it.isNotBlank() },
+        )
+    }
+}
 
 @Serializable
 data class AlpacaAsset(

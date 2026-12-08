@@ -298,6 +298,73 @@ class OrderDraftTest {
         assertTrue(shortRes.issues.any { it.kind == OrderValidationIssueKind.FRACTIONAL_SHORT_UNSUPPORTED })
     }
 
+    @Test
+    fun `stop and stop limit drafts validate price increments and build exact payloads`() {
+        val stopDraft = OrderDraft(
+            symbol = "TSLA",
+            side = OrderSide.SELL,
+            orderType = OrderType.STOP,
+            timeInForce = TimeInForce.GTC,
+            quantityText = "5",
+            stopPriceText = "335.00",
+        )
+        val stopPayload = stopDraft.requestPayload()
+        assertEquals("stop", stopPayload.type)
+        assertEquals("335", stopPayload.stopPrice)
+        assertNull(stopPayload.limitPrice)
+
+        val stopLimitDraft = OrderDraft(
+            symbol = "TSLA",
+            side = OrderSide.SELL,
+            orderType = OrderType.STOP_LIMIT,
+            timeInForce = TimeInForce.DAY,
+            quantityText = "5",
+            stopPriceText = "335,00",
+            limitPriceText = "334,25",
+        )
+        val stopLimitPayload = stopLimitDraft.requestPayload("cid-123")
+        assertEquals("stop_limit", stopLimitPayload.type)
+        assertEquals("335", stopLimitPayload.stopPrice)
+        assertEquals("334.25", stopLimitPayload.limitPrice)
+        assertEquals("cid-123", stopLimitPayload.clientOrderId)
+
+        assertThrowsDraftError<OrderDraftError.MissingStopPrice> {
+            OrderDraft(symbol = "TSLA", orderType = OrderType.STOP, quantityText = "1").requestPayload()
+        }
+        assertThrowsDraftError<OrderDraftError.InvalidStopPriceIncrement> {
+            OrderDraft(symbol = "TSLA", orderType = OrderType.STOP, quantityText = "1", stopPriceText = "10.123").requestPayload()
+        }
+        assertTrue(OrderDraft.isValidPriceIncrement("0.9999"))
+        assertFalse(OrderDraft.isValidPriceIncrement("1.005"))
+    }
+
+    @Test
+    fun `stepPrice handles $1 tick threshold and AlpacaOrder editability rules`() {
+        assertEquals(BigDecimal("10.01"), OrderSizingValidator.stepPrice(BigDecimal("10.00"), 1))
+        assertEquals(BigDecimal("0.9999"), OrderSizingValidator.stepPrice(BigDecimal("0.9998"), 1))
+        assertEquals(BigDecimal("0.0001"), OrderSizingValidator.stepPrice(BigDecimal("0.0001"), -5))
+
+        val partialLimit = AlpacaOrder(
+            id = "o1",
+            symbol = "MSFT",
+            type = "limit",
+            status = "partially_filled",
+            quantity = "10",
+            filledQuantity = "4",
+            limitPrice = "440.00",
+        )
+        assertTrue(partialLimit.isOpenOrder)
+        assertTrue(partialLimit.supportsPriceReplacement)
+        assertTrue(partialLimit.supportsLimitPriceEditing)
+        assertFalse(partialLimit.supportsStopPriceEditing)
+        assertEquals(0.4f, partialLimit.fillProgressFraction, 0.001f)
+
+        val replacedOrder = partialLimit.copy(status = "replaced", replacedBy = "o2")
+        assertTrue(replacedOrder.isReplaced)
+        assertFalse(replacedOrder.supportsPriceReplacement)
+        assertFalse(replacedOrder.supportsCancellation)
+    }
+
     private inline fun <reified T : OrderDraftError> assertThrowsDraftError(block: () -> Unit) {
         try {
             block()

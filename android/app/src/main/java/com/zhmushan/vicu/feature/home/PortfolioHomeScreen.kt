@@ -84,6 +84,7 @@ fun PortfolioHomeScreen(
     onOpenAccountDetail: () -> Unit,
     onOpenWatchlists: () -> Unit,
     onOpenOrders: () -> Unit,
+    onOpenOrder: (String) -> Unit = {},
     onOpenAssetDetail: (String) -> Unit,
     onSelectCategoryFilter: (PositionAssetCategory?) -> Unit,
     onSelectSortOrder: (HomePositionSortOrder) -> Unit,
@@ -284,6 +285,7 @@ fun PortfolioHomeScreen(
                                     orders = portfolio.recentOrders,
                                     resources = resources,
                                     onOpenOrders = onOpenOrders,
+                                    onOpenOrder = onOpenOrder,
                                 )
                             }
                         }
@@ -711,6 +713,7 @@ private fun RecentOrdersSummaryCard(
     orders: List<AlpacaOrder>,
     resources: Resources,
     onOpenOrders: () -> Unit,
+    onOpenOrder: (String) -> Unit,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -753,7 +756,9 @@ private fun RecentOrdersSummaryCard(
                     }
                     val qtyText = order.quantity?.let { NumberText.trimTrailingZeros(it) } ?: "—"
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { onOpenOrder(order.id) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {

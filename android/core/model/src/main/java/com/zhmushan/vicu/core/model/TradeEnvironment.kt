@@ -30,6 +30,12 @@ enum class TradeEnvironment(val rawValue: String) {
             LIVE -> "api.alpaca.markets"
         }
 
+    val alpacaTradeStreamWsUrl: String
+        get() = when (this) {
+            PAPER -> "wss://paper-api.alpaca.markets/stream"
+            LIVE -> "wss://api.alpaca.markets/stream"
+        }
+
     val protoAlpacaEnv: String
         get() = when (this) {
             PAPER -> "ALPACA_ENV_PAPER"

@@ -7,6 +7,7 @@ import com.zhmushan.vicu.core.model.AlpacaAsset
 import com.zhmushan.vicu.core.model.AlpacaCredentials
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.BrokerProvider
@@ -59,7 +60,14 @@ interface BrokerGateway {
         context: ActiveAccountContext,
     ): List<PortfolioHistoryPoint>
     suspend fun fetchRecentOrders(context: ActiveAccountContext): List<AlpacaOrder>
+    suspend fun fetchSymbolOrders(symbol: String, limit: Int = 200, context: ActiveAccountContext): List<AlpacaOrder>
+    suspend fun fetchOrder(orderId: String, nested: Boolean = true, context: ActiveAccountContext): AlpacaOrder
     suspend fun submitOrder(draft: OrderDraft, clientOrderId: String?, context: ActiveAccountContext): AlpacaOrder
+    suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        context: ActiveAccountContext,
+    ): AlpacaOrder
     suspend fun cancelOrder(orderId: String, context: ActiveAccountContext)
     suspend fun fetchAccountActivities(
         activityTypes: List<String> = emptyList(),
@@ -100,11 +108,30 @@ class DirectAlpacaBrokerAdapter(
     override suspend fun fetchRecentOrders(context: ActiveAccountContext): List<AlpacaOrder> =
         alpaca.fetchRecentOrders(requireCredentials(context))
 
+    override suspend fun fetchSymbolOrders(
+        symbol: String,
+        limit: Int,
+        context: ActiveAccountContext,
+    ): List<AlpacaOrder> =
+        alpaca.fetchSymbolOrders(symbol = symbol, afterIso = null, limit = limit, credentials = requireCredentials(context))
+
+    override suspend fun fetchOrder(
+        orderId: String,
+        nested: Boolean,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = alpaca.fetchOrder(orderId, nested, requireCredentials(context))
+
     override suspend fun submitOrder(
         draft: OrderDraft,
         clientOrderId: String?,
         context: ActiveAccountContext,
     ): AlpacaOrder = alpaca.submitOrder(draft, clientOrderId, requireCredentials(context))
+
+    override suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = alpaca.replaceOrder(orderId, request, requireCredentials(context))
 
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         alpaca.cancelOrder(orderId, requireCredentials(context))
@@ -155,11 +182,34 @@ class VicuTradingBrokerAdapter(
     override suspend fun fetchRecentOrders(context: ActiveAccountContext): List<AlpacaOrder> =
         trading.listOrders(makeTarget(context), status = "all", limit = 500)
 
+    override suspend fun fetchSymbolOrders(
+        symbol: String,
+        limit: Int,
+        context: ActiveAccountContext,
+    ): List<AlpacaOrder> = trading.listOrders(
+        target = makeTarget(context),
+        status = "all",
+        limit = limit,
+        symbols = listOf(symbol.trim().uppercase()),
+    )
+
+    override suspend fun fetchOrder(
+        orderId: String,
+        nested: Boolean,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = trading.getOrder(makeTarget(context), orderId, nested)
+
     override suspend fun submitOrder(
         draft: OrderDraft,
         clientOrderId: String?,
         context: ActiveAccountContext,
     ): AlpacaOrder = trading.placeOrder(makeTarget(context), draft, clientOrderId)
+
+    override suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = trading.replaceOrder(makeTarget(context), orderId, request)
 
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         trading.cancelOrder(makeTarget(context), orderId)
@@ -246,11 +296,29 @@ class RoutingBrokerGateway(
     override suspend fun fetchRecentOrders(context: ActiveAccountContext): List<AlpacaOrder> =
         adapterFor(context).fetchRecentOrders(context)
 
+    override suspend fun fetchSymbolOrders(
+        symbol: String,
+        limit: Int,
+        context: ActiveAccountContext,
+    ): List<AlpacaOrder> = adapterFor(context).fetchSymbolOrders(symbol, limit, context)
+
+    override suspend fun fetchOrder(
+        orderId: String,
+        nested: Boolean,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = adapterFor(context).fetchOrder(orderId, nested, context)
+
     override suspend fun submitOrder(
         draft: OrderDraft,
         clientOrderId: String?,
         context: ActiveAccountContext,
     ): AlpacaOrder = adapterFor(context).submitOrder(draft, clientOrderId, context)
+
+    override suspend fun replaceOrder(
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+        context: ActiveAccountContext,
+    ): AlpacaOrder = adapterFor(context).replaceOrder(orderId, request, context)
 
     override suspend fun cancelOrder(orderId: String, context: ActiveAccountContext) {
         adapterFor(context).cancelOrder(orderId, context)

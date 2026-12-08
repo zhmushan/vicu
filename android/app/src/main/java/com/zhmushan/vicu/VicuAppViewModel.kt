@@ -10,12 +10,19 @@ import com.zhmushan.vicu.core.model.AccountContextResolver
 import com.zhmushan.vicu.core.model.ActiveAccountContext
 import com.zhmushan.vicu.core.model.AlpacaAccount
 import com.zhmushan.vicu.core.model.AlpacaAccountActivity
+import com.zhmushan.vicu.core.model.AlpacaAsset
 import com.zhmushan.vicu.core.model.AlpacaCredentials
+import com.zhmushan.vicu.core.model.AlpacaDateParser
 import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
+import com.zhmushan.vicu.core.model.AlpacaTradeUpdateEvent
+import com.zhmushan.vicu.core.model.AlpacaTradeUpdateType
 import com.zhmushan.vicu.core.model.AppAppearanceMode
 import com.zhmushan.vicu.core.model.AppLanguage
+import com.zhmushan.vicu.core.model.AssetRealtimeConnectionStatus
+import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.CloudMarketPulse
@@ -27,6 +34,9 @@ import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.MarketSearchScope
 import com.zhmushan.vicu.core.model.MarketSessionSchedule
 import com.zhmushan.vicu.core.model.MarketSessionSnapshot
+import com.zhmushan.vicu.core.model.OrderDraft
+import com.zhmushan.vicu.core.model.OrderSide
+import com.zhmushan.vicu.core.model.OrderType
 import com.zhmushan.vicu.core.model.PositionAssetCategory
 import com.zhmushan.vicu.core.model.ThemeMemberSort
 import com.zhmushan.vicu.core.model.TradeEnvironment
@@ -41,6 +51,7 @@ import com.zhmushan.vicu.core.network.broker.BrokerGateway
 import com.zhmushan.vicu.core.network.broker.MarketsGateway
 import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
 import com.zhmushan.vicu.core.network.broker.WatchlistsGateway
+import com.zhmushan.vicu.core.network.vicuserver.BrokerError
 import com.zhmushan.vicu.core.network.vicuserver.VicuAuthService
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
 import com.zhmushan.vicu.core.network.vicuserver.VicuSessionCoordinator
@@ -54,11 +65,19 @@ import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
 import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
 import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailDataSource
+import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailFixture
 import com.zhmushan.vicu.feature.asset.store.LiveAssetDetailDataSource
+import com.zhmushan.vicu.feature.trade.TradeContext
+import com.zhmushan.vicu.feature.trade.TradeDataSource
+import com.zhmushan.vicu.feature.trade.TradeSeedContext
+import com.zhmushan.vicu.feature.trade.TradeStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -67,7 +86,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
 
 enum class MarketsSegment(val rawValue: String) {
     DISCOVER("discover"),
@@ -141,6 +163,8 @@ data class VicuAppUiState(
     val portfolio: PortfolioUiState = PortfolioUiState(),
     val accountActivity: AccountActivityUiState = AccountActivityUiState(),
     val markets: MarketsUiState = MarketsUiState(),
+    val allowsFractionalShares: Boolean = true,
+    val tradeUpdateStatus: AssetRealtimeConnectionStatus = AssetRealtimeConnectionStatus.DISCONNECTED,
 ) {
     val isConnectedOrDemo: Boolean
         get() = activeAccountContext != null || isDemoMode
@@ -150,6 +174,9 @@ data class VicuAppUiState(
 
     val hasVicuSession: Boolean
         get() = vicuSession != null
+
+    val supportsBracketOrders: Boolean
+        get() = activeAccountContext?.route !is BrokerExecutionRoute.VicuManaged
 }
 
 sealed interface VicuAppEvent {
@@ -205,6 +232,11 @@ class VicuAppViewModel(
         scope = viewModelScope,
     )
     val watchlistsState: StateFlow<WatchlistsUiState> = watchlistsStore.state
+
+    private val submitMutex = Mutex()
+    private val mutatingOrderLock = Any()
+    private val mutatingOrderIds = mutableSetOf<String>()
+    private var streamPortfolioRefreshJob: Job? = null
 
     private val pollingController = HomeAccountPollingController(
         scope = viewModelScope,
@@ -280,6 +312,16 @@ class VicuAppViewModel(
                 syncSearchContext()
             }
         }
+        viewModelScope.launch {
+            realtimeCoordinator.tradeUpdateStatus.collect { status ->
+                _uiState.update { it.copy(tradeUpdateStatus = status) }
+            }
+        }
+        viewModelScope.launch {
+            realtimeCoordinator.tradeUpdates.collect { event ->
+                handleTradeUpdateEvent(event)
+            }
+        }
     }
 
     private fun createInitialUiState(): VicuAppUiState {
@@ -306,6 +348,7 @@ class VicuAppViewModel(
             markets = MarketsUiState(
                 segment = MarketsSegment.fromRaw(preferencesStore.marketsSegmentRaw),
             ),
+            allowsFractionalShares = preferencesStore.allowsFractionalShares,
         )
     }
 
@@ -382,6 +425,11 @@ class VicuAppViewModel(
     fun setAppLanguage(language: AppLanguage) {
         preferencesStore.appLanguage = language
         _uiState.update { it.copy(appLanguage = language) }
+    }
+
+    fun setAllowsFractionalShares(enabled: Boolean) {
+        preferencesStore.allowsFractionalShares = enabled
+        _uiState.update { it.copy(allowsFractionalShares = enabled) }
     }
 
     fun setEnvironment(environment: TradeEnvironment) {
@@ -1156,7 +1204,23 @@ class VicuAppViewModel(
                 fetchRemotePortfolio(ctx, isPullRefresh = true)
             }
         } else if (_uiState.value.isDemoMode) {
-            loadDemoExperience()
+            // Preserve in-memory Demo orders/positions mutated during this session.
+            if (_uiState.value.portfolio.account == null) {
+                loadDemoPortfolio()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        portfolio = it.portfolio.copy(
+                            isRefreshing = false,
+                            cachedAtEpochMs = System.currentTimeMillis(),
+                            errorMessage = null,
+                        ),
+                    )
+                }
+            }
+            loadDemoMarketsAndWatchlists()
+            pollingController.stop()
+            syncSearchContext()
         }
     }
 
@@ -1300,6 +1364,433 @@ class VicuAppViewModel(
             is BrokerExecutionRoute.Direct -> realtimeCoordinator.unsubscribeDirectAsset(normalized)
         }
     }
+
+    fun createTradeStore(
+        symbol: String,
+        initialSide: OrderSide,
+        initialOrderType: OrderType = OrderType.MARKET,
+        seedPrice: BigDecimal? = null,
+        scope: CoroutineScope,
+    ): TradeStore {
+        val normalized = symbol.trim().uppercase().ifEmpty { "NVDA" }
+        val state = _uiState.value
+        val existingPosition = state.portfolio.positions.firstOrNull {
+            it.symbol.equals(normalized, ignoreCase = true)
+        }
+        val liveQuote = state.markets.liveQuotesBySymbol[normalized]
+            ?: watchlistsState.value.quotesBySymbol[normalized]
+        val resolvedFeed = when (state.activeAccountContext?.route) {
+            is BrokerExecutionRoute.VicuManaged -> AlpacaMarketDataFeed.VICU_SERVER
+            else -> AlpacaMarketDataFeed.IEX
+        }
+        val seedAsset: AlpacaAsset? = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoAssetDetailFixture.demoAsset(normalized)
+        } else {
+            AlpacaAsset(
+                id = normalized,
+                symbol = normalized,
+                name = normalized,
+                assetClass = "us_equity",
+                status = "active",
+                tradable = true,
+                marginable = existingPosition?.assetMarginable ?: true,
+                shortable = true,
+                fractionable = true,
+            )
+        }
+        val demoSnap = if (state.isDemoMode || state.activeAccountContext == null) {
+            DemoAssetDetailFixture.demoSnapshot(normalized)
+        } else {
+            null
+        }
+        val seedReferencePrice = seedPrice?.takeIf { it > BigDecimal.ZERO }
+            ?: liveQuote?.effectivePrice
+            ?: liveQuote?.lastDone
+            ?: existingPosition?.currentPriceDecimal
+            ?: demoSnap?.effectivePrice
+
+        val seedContext = TradeSeedContext(
+            account = state.portfolio.account,
+            asset = seedAsset,
+            position = existingPosition,
+            latestQuote = demoSnap?.latestQuote,
+            latestTrade = demoSnap?.latestTrade,
+            referencePrice = seedReferencePrice,
+            feed = resolvedFeed,
+            supportsBracketOrders = state.supportsBracketOrders,
+            isDemoMode = state.isDemoMode || state.activeAccountContext == null,
+        )
+
+        val dataSource = object : TradeDataSource {
+            override suspend fun loadTradeContext(symbol: String, feed: AlpacaMarketDataFeed): TradeContext {
+                val targetSymbol = symbol.trim().uppercase()
+                val snapshotState = _uiState.value
+                val ctx = snapshotState.activeAccountContext
+                if (snapshotState.isDemoMode || ctx == null) {
+                    val demoAccount = snapshotState.portfolio.account ?: DemoPortfolioFixture.account
+                    val demoPos = snapshotState.portfolio.positions.firstOrNull {
+                        it.symbol.equals(targetSymbol, ignoreCase = true)
+                    }
+                    val asset = DemoAssetDetailFixture.demoAsset(targetSymbol)
+                    val snap = DemoAssetDetailFixture.demoSnapshot(targetSymbol)
+                    return TradeContext(
+                        account = demoAccount,
+                        asset = asset,
+                        position = demoPos,
+                        snapshot = snap,
+                        feed = AlpacaMarketDataFeed.IEX,
+                        activeSession = null,
+                    )
+                }
+
+                return coroutineScope {
+                    val accountDeferred = async {
+                        runCatching { brokerGateway.fetchAccount(ctx) }.getOrNull()
+                            ?: _uiState.value.portfolio.account
+                    }
+                    val positionsDeferred = async {
+                        runCatching { brokerGateway.fetchPositions(ctx) }.getOrNull()
+                            ?: _uiState.value.portfolio.positions
+                    }
+                    val assetDeferred = async { assetDetailGateway.fetchAsset(targetSymbol, ctx) }
+                    val snapshotDeferred = async {
+                        runCatching { assetDetailGateway.fetchResolvedSnapshot(targetSymbol, ctx) }.getOrNull()
+                    }
+                    val account = accountDeferred.await()
+                        ?: throw IllegalStateException("Account unavailable.")
+                    val positions = positionsDeferred.await()
+                    val pos = positions.firstOrNull { it.symbol.equals(targetSymbol, ignoreCase = true) }
+                    val asset = assetDeferred.await()
+                    val resolved = snapshotDeferred.await()
+                    TradeContext(
+                        account = account,
+                        asset = asset,
+                        position = pos,
+                        snapshot = resolved?.snapshot,
+                        feed = resolved?.feed ?: feed,
+                        activeSession = resolved?.activeSession,
+                    )
+                }
+            }
+
+            override suspend fun submitOrder(
+                originalOrderType: OrderType,
+                wireDraft: OrderDraft,
+                clientOrderId: String,
+                referencePrice: BigDecimal?,
+                confirmedEnvironment: TradeEnvironment,
+            ): AlpacaOrder = this@VicuAppViewModel.submitOrder(
+                originalOrderType = originalOrderType,
+                wireDraft = wireDraft,
+                clientOrderId = clientOrderId,
+                referencePrice = referencePrice,
+                confirmedEnvironment = confirmedEnvironment,
+            )
+        }
+
+        return TradeStore(
+            symbol = normalized,
+            initialSide = initialSide,
+            initialOrderType = initialOrderType,
+            allowsFractionalShares = state.allowsFractionalShares,
+            environment = state.environment,
+            canTrade = state.portfolio.account?.let {
+                it.tradingBlocked != true && it.accountBlocked != true && it.tradeSuspendedByUser != true
+            } ?: true,
+            seed = seedContext,
+            dataSource = dataSource,
+            scope = scope,
+            alpacaStreamEvents = realtimeCoordinator.alpacaEvents,
+            vicuStreamQuotes = realtimeCoordinator.quoteUpdates,
+            onFractionalAutoEnabled = { setAllowsFractionalShares(true) },
+        )
+    }
+
+    suspend fun submitOrder(
+        originalOrderType: OrderType,
+        wireDraft: OrderDraft,
+        clientOrderId: String,
+        referencePrice: BigDecimal?,
+        confirmedEnvironment: TradeEnvironment? = null,
+    ): AlpacaOrder = submitMutex.withLock {
+        val state = _uiState.value
+        val activeEnv = state.environment
+        if (confirmedEnvironment != null && confirmedEnvironment != activeEnv) {
+            throw BrokerError.BrokerRejected(
+                "Trade environment changed (${activeEnv.rawValue}). Please re-review your order.",
+            )
+        }
+
+        val ctx = state.activeAccountContext
+        if (state.isDemoMode || ctx == null) {
+            val baseAccount = state.portfolio.account ?: DemoPortfolioFixture.account
+            val mutation = DemoTradingEngine.submitOrder(
+                originalOrderType = originalOrderType,
+                wireDraft = wireDraft,
+                clientOrderId = clientOrderId,
+                referencePrice = referencePrice,
+                account = baseAccount,
+                positions = state.portfolio.positions,
+                orders = state.portfolio.recentOrders,
+                activities = state.accountActivity.items,
+            )
+            _uiState.update { cur ->
+                cur.copy(
+                    portfolio = cur.portfolio.copy(
+                        account = mutation.account,
+                        positions = mutation.positions,
+                        recentOrders = sortOrdersNewestFirst(mutation.orders),
+                        cachedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                    accountActivity = cur.accountActivity.copy(
+                        items = mutation.activities,
+                    ),
+                )
+            }
+            mutation.events.forEach { realtimeCoordinator.emitSimulatedTradeUpdate(it) }
+            return@withLock mutation.order
+        }
+
+        val submitted = brokerGateway.submitOrder(wireDraft, clientOrderId, ctx)
+        _uiState.update { cur ->
+            cur.copy(
+                portfolio = cur.portfolio.copy(
+                    recentOrders = upsertOrderList(cur.portfolio.recentOrders, submitted),
+                ),
+            )
+        }
+        scheduleStreamPortfolioRefresh(ctx, delayMs = 250L)
+        return@withLock submitted
+    }
+
+    suspend fun replaceOrder(
+        order: AlpacaOrder,
+        request: AlpacaReplaceOrderRequest,
+    ): Result<AlpacaOrder> {
+        if (!tryAcquireOrderMutationLock(order.id)) {
+            return Result.failure(IllegalStateException("Order update is already in progress."))
+        }
+        try {
+            val state = _uiState.value
+            val ctx = state.activeAccountContext
+            if (state.isDemoMode || ctx == null) {
+                val baseAccount = state.portfolio.account ?: DemoPortfolioFixture.account
+                val mutation = DemoTradingEngine.replaceOrder(
+                    order = order,
+                    request = request,
+                    account = baseAccount,
+                    positions = state.portfolio.positions,
+                    orders = state.portfolio.recentOrders,
+                    activities = state.accountActivity.items,
+                )
+                _uiState.update { cur ->
+                    cur.copy(
+                        portfolio = cur.portfolio.copy(
+                            account = mutation.account,
+                            positions = mutation.positions,
+                            recentOrders = sortOrdersNewestFirst(mutation.orders),
+                            cachedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                mutation.events.forEach { realtimeCoordinator.emitSimulatedTradeUpdate(it) }
+                return Result.success(mutation.order)
+            }
+
+            val replacement = brokerGateway.replaceOrder(order.id, request, ctx)
+            val nowIso = AlpacaDateParser.formatIsoUtc(System.currentTimeMillis())
+            _uiState.update { cur ->
+                val superseded = order.copy(
+                    status = "replaced",
+                    updatedAt = nowIso,
+                    replacedAt = nowIso,
+                    replacedBy = replacement.id,
+                )
+                var merged = upsertOrderList(cur.portfolio.recentOrders, superseded)
+                merged = upsertOrderList(merged, replacement)
+                cur.copy(
+                    portfolio = cur.portfolio.copy(recentOrders = merged),
+                )
+            }
+            scheduleStreamPortfolioRefresh(ctx, delayMs = 300L)
+            return Result.success(replacement)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (err: Throwable) {
+            return Result.failure(err)
+        } finally {
+            releaseOrderMutationLock(order.id)
+        }
+    }
+
+    suspend fun cancelOrder(order: AlpacaOrder): Result<AlpacaOrder?> {
+        if (!tryAcquireOrderMutationLock(order.id)) {
+            return Result.failure(IllegalStateException("Order cancellation is already in progress."))
+        }
+        try {
+            val state = _uiState.value
+            val ctx = state.activeAccountContext
+            if (state.isDemoMode || ctx == null) {
+                val baseAccount = state.portfolio.account ?: DemoPortfolioFixture.account
+                val mutation = DemoTradingEngine.cancelOrder(
+                    order = order,
+                    account = baseAccount,
+                    positions = state.portfolio.positions,
+                    orders = state.portfolio.recentOrders,
+                    activities = state.accountActivity.items,
+                )
+                _uiState.update { cur ->
+                    cur.copy(
+                        portfolio = cur.portfolio.copy(
+                            account = mutation.account,
+                            positions = mutation.positions,
+                            recentOrders = sortOrdersNewestFirst(mutation.orders),
+                            cachedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                mutation.events.forEach { realtimeCoordinator.emitSimulatedTradeUpdate(it) }
+                return Result.success(mutation.order)
+            }
+
+            brokerGateway.cancelOrder(order.id, ctx)
+            val refreshed = runCatching { brokerGateway.fetchOrder(order.id, nested = true, context = ctx) }
+                .getOrNull()
+                ?: order.copy(
+                    status = "pending_cancel",
+                    updatedAt = AlpacaDateParser.formatIsoUtc(System.currentTimeMillis()),
+                )
+            _uiState.update { cur ->
+                cur.copy(
+                    portfolio = cur.portfolio.copy(
+                        recentOrders = upsertOrderList(cur.portfolio.recentOrders, refreshed),
+                    ),
+                )
+            }
+            scheduleStreamPortfolioRefresh(ctx, delayMs = 300L)
+            return Result.success(refreshed)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (err: Throwable) {
+            return Result.failure(err)
+        } finally {
+            releaseOrderMutationLock(order.id)
+        }
+    }
+
+    suspend fun fetchOrderDetail(orderId: String): AlpacaOrder? {
+        val state = _uiState.value
+        val cached = state.portfolio.recentOrders.firstOrNull { it.id == orderId }
+        val ctx = state.activeAccountContext
+        if (state.isDemoMode || ctx == null) {
+            return cached
+        }
+        val fetched = runCatching { brokerGateway.fetchOrder(orderId, nested = true, context = ctx) }.getOrNull()
+        if (fetched != null) {
+            _uiState.update { cur ->
+                cur.copy(
+                    portfolio = cur.portfolio.copy(
+                        recentOrders = upsertOrderList(cur.portfolio.recentOrders, fetched),
+                    ),
+                )
+            }
+        }
+        return fetched ?: cached
+    }
+
+    suspend fun fetchSymbolOrders(symbol: String): List<AlpacaOrder> {
+        val normalized = symbol.trim().uppercase()
+        val state = _uiState.value
+        val localMatches = state.portfolio.recentOrders.filter {
+            it.symbol.equals(normalized, ignoreCase = true)
+        }
+        val ctx = state.activeAccountContext
+        if (state.isDemoMode || ctx == null) {
+            return localMatches
+        }
+        val remote = runCatching {
+            brokerGateway.fetchSymbolOrders(symbol = normalized, limit = 200, context = ctx)
+        }.getOrNull() ?: return localMatches
+
+        val combined = LinkedHashMap<String, AlpacaOrder>()
+        remote.forEach { combined[it.id] = it }
+        localMatches.forEach { if (!combined.containsKey(it.id)) combined[it.id] = it }
+        return combined.values.toList()
+    }
+
+    private fun handleTradeUpdateEvent(event: AlpacaTradeUpdateEvent) {
+        val order = event.order
+        _uiState.update { cur ->
+            var nextOrders = upsertOrderList(cur.portfolio.recentOrders, order)
+            if (event.eventType == AlpacaTradeUpdateType.REPLACED && !order.replaces.isNullOrBlank()) {
+                val oldIdx = nextOrders.indexOfFirst { it.id == order.replaces }
+                if (oldIdx >= 0) {
+                    val superseded = nextOrders[oldIdx].copy(
+                        status = "replaced",
+                        replacedBy = order.id,
+                        replacedAt = event.timestamp ?: order.updatedAt,
+                    )
+                    nextOrders = nextOrders.toMutableList().apply { set(oldIdx, superseded) }
+                }
+            }
+            cur.copy(
+                portfolio = cur.portfolio.copy(
+                    recentOrders = nextOrders,
+                ),
+            )
+        }
+
+        val state = _uiState.value
+        val ctx = state.activeAccountContext
+        if (!state.isDemoMode && ctx != null && shouldTriggerPortfolioRefresh(event.eventType)) {
+            scheduleStreamPortfolioRefresh(ctx, delayMs = 500L)
+        }
+    }
+
+    private fun shouldTriggerPortfolioRefresh(type: AlpacaTradeUpdateType): Boolean = when (type) {
+        AlpacaTradeUpdateType.FILL,
+        AlpacaTradeUpdateType.PARTIAL_FILL,
+        AlpacaTradeUpdateType.CANCELED,
+        AlpacaTradeUpdateType.EXPIRED,
+        AlpacaTradeUpdateType.REPLACED,
+        AlpacaTradeUpdateType.REJECTED,
+        AlpacaTradeUpdateType.DONE_FOR_DAY,
+        -> true
+        else -> false
+    }
+
+    private fun scheduleStreamPortfolioRefresh(context: ActiveAccountContext, delayMs: Long) {
+        streamPortfolioRefreshJob?.cancel()
+        streamPortfolioRefreshJob = viewModelScope.launch {
+            delay(delayMs)
+            val active = _uiState.value.activeAccountContext ?: return@launch
+            if (active.cacheScopeId == context.cacheScopeId) {
+                fetchRemotePortfolio(active, isPullRefresh = false)
+            }
+        }
+    }
+
+    private fun tryAcquireOrderMutationLock(orderId: String): Boolean = synchronized(mutatingOrderLock) {
+        mutatingOrderIds.add(orderId)
+    }
+
+    private fun releaseOrderMutationLock(orderId: String) {
+        synchronized(mutatingOrderLock) {
+            mutatingOrderIds.remove(orderId)
+        }
+    }
+
+    private fun upsertOrderList(existing: List<AlpacaOrder>, order: AlpacaOrder): List<AlpacaOrder> {
+        val merged = existing.filterNot { it.id == order.id } + order
+        return sortOrdersNewestFirst(merged)
+    }
+
+    private fun sortOrdersNewestFirst(orders: List<AlpacaOrder>): List<AlpacaOrder> =
+        orders.sortedWith(
+            compareByDescending<AlpacaOrder> { order ->
+                AlpacaDateParser.parseEpochMillis(order.submittedAt ?: order.createdAt ?: order.updatedAt) ?: Long.MIN_VALUE
+            }.thenByDescending { it.id },
+        )
 
     fun signOutAndClearKeys(onComplete: () -> Unit = {}) {
         if (_uiState.value.isSigningOut) return

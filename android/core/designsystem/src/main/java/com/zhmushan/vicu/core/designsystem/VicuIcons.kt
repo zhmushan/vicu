@@ -3,6 +3,7 @@ package com.zhmushan.vicu.core.designsystem
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.composables.icons.lucide.Activity
 import com.composables.icons.lucide.ArrowDownRight
+import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.ArrowUpDown
 import com.composables.icons.lucide.ArrowUpRight
@@ -17,15 +18,18 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.CircleMinus
 import com.composables.icons.lucide.CirclePlus
+import com.composables.icons.lucide.CircleX
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Cloud
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Copy
 import com.composables.icons.lucide.Database
+import com.composables.icons.lucide.Delete
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Eye
@@ -46,6 +50,7 @@ import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Newspaper
@@ -53,6 +58,7 @@ import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.ReceiptText
 import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.RotateCcw
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Share2
@@ -63,6 +69,7 @@ import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.SunMoon
+import com.composables.icons.lucide.Tag
 import com.composables.icons.lucide.Thermometer
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TrendingDown
@@ -70,6 +77,7 @@ import com.composables.icons.lucide.TrendingUp
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.User
 import com.composables.icons.lucide.Wallet
+import com.composables.icons.lucide.Wifi
 import com.composables.icons.lucide.WifiOff
 import com.composables.icons.lucide.X
 
@@ -109,6 +117,7 @@ object VicuIcons {
         val ChevronRight: ImageVector = Lucide.ChevronRight
         val ChevronLeft: ImageVector = Lucide.ChevronLeft
         val ChevronDown: ImageVector = Lucide.ChevronDown
+        val ChevronUp: ImageVector = Lucide.ChevronUp
         val LogOut: ImageVector = Lucide.LogOut
         val LogIn: ImageVector = Lucide.LogIn
         val Trash: ImageVector = Lucide.Trash2
@@ -116,8 +125,11 @@ object VicuIcons {
         val Copy: ImageVector = Lucide.Copy
         val Search: ImageVector = Lucide.Search
         val Plus: ImageVector = Lucide.Plus
+        val Minus: ImageVector = Lucide.Minus
         val CirclePlus: ImageVector = Lucide.CirclePlus
         val CircleMinus: ImageVector = Lucide.CircleMinus
+        val CircleX: ImageVector = Lucide.CircleX
+        val Backspace: ImageVector = Lucide.Delete
         val Edit: ImageVector = Lucide.Pencil
         val More: ImageVector = Lucide.Ellipsis
         val Sort: ImageVector = Lucide.ArrowUpDown
@@ -132,6 +144,10 @@ object VicuIcons {
         val Newspaper: ImageVector = Lucide.Newspaper
         val ArrowUpRight: ImageVector = Lucide.ArrowUpRight
         val ArrowDownRight: ImageVector = Lucide.ArrowDownRight
+        val ArrowRight: ImageVector = Lucide.ArrowRight
+        val Tag: ImageVector = Lucide.Tag
+        val Reset: ImageVector = Lucide.RotateCcw
+        val Wifi: ImageVector = Lucide.Wifi
     }
 
     object Settings {

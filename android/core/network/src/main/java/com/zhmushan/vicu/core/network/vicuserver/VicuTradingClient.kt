@@ -7,6 +7,7 @@ import com.zhmushan.vicu.core.model.AlpacaClock
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaWatchlist
 import com.zhmushan.vicu.core.model.AlpacaWatchlistAsset
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
@@ -48,8 +49,20 @@ interface VicuTradingService {
     suspend fun getAsset(target: VicuAccountTargetDto, symbolOrAssetId: String): AlpacaAsset
     suspend fun getMarketSchedule(target: VicuAccountTargetDto, startDate: String?, endDate: String?): BrokerMarketSchedule
     suspend fun getPortfolioHistory(target: VicuAccountTargetDto, range: PortfolioHistoryRange): List<PortfolioHistoryPoint>
-    suspend fun listOrders(target: VicuAccountTargetDto, status: String = "all", limit: Int = 500): List<AlpacaOrder>
+    suspend fun listOrders(
+        target: VicuAccountTargetDto,
+        status: String = "all",
+        limit: Int = 500,
+        symbols: List<String>? = null,
+        afterIso: String? = null,
+    ): List<AlpacaOrder>
+    suspend fun getOrder(target: VicuAccountTargetDto, orderId: String, nested: Boolean = true): AlpacaOrder
     suspend fun placeOrder(target: VicuAccountTargetDto, draft: OrderDraft, clientOrderId: String? = null): AlpacaOrder
+    suspend fun replaceOrder(
+        target: VicuAccountTargetDto,
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+    ): AlpacaOrder
     suspend fun cancelOrder(target: VicuAccountTargetDto, orderId: String)
     suspend fun listWatchlists(target: VicuAccountTargetDto): List<AlpacaWatchlist>
     suspend fun getWatchlist(target: VicuAccountTargetDto, watchlistId: String): AlpacaWatchlist
@@ -156,6 +169,45 @@ data class PlaceOrderRequestDto(
 }
 
 @Serializable
+data class ReplaceOrderRequestDto(
+    val target: VicuAccountTargetDto,
+    val orderId: String,
+    val qty: String? = null,
+    val timeInForce: String? = null,
+    val limitPrice: String? = null,
+    val stopPrice: String? = null,
+    val trail: String? = null,
+    val clientOrderId: String? = null,
+) {
+    companion object {
+        fun fromPayload(
+            target: VicuAccountTargetDto,
+            orderId: String,
+            payload: AlpacaReplaceOrderRequest,
+        ): ReplaceOrderRequestDto {
+            // Proto ReplaceOrderRequest has no notional field: refuse rather than drop requested change.
+            if (VicuProtoJson.nonEmptyString(payload.notional) != null) {
+                throw ApiClientError.InvalidResponse
+            }
+            val cleanOrderId = VicuProtoJson.nonEmptyString(orderId) ?: throw ApiClientError.InvalidResponse
+            val tif = VicuProtoJson.nonEmptyString(payload.timeInForce)?.let { raw ->
+                PlaceOrderRequestDto.protoTimeInForce(raw) ?: throw ApiClientError.InvalidResponse
+            }
+            return ReplaceOrderRequestDto(
+                target = target,
+                orderId = cleanOrderId,
+                qty = VicuProtoJson.requestDecimalString(payload.qty),
+                timeInForce = tif,
+                limitPrice = VicuProtoJson.requestDecimalString(payload.limitPrice),
+                stopPrice = VicuProtoJson.requestDecimalString(payload.stopPrice),
+                trail = VicuProtoJson.requestDecimalString(payload.trail),
+                clientOrderId = VicuProtoJson.nonEmptyString(payload.clientOrderId),
+            )
+        }
+    }
+}
+
+@Serializable
 data class GetAccountResponseDto(
     val account: VicuTradingAccountDto? = null,
 )
@@ -253,7 +305,16 @@ class VicuTradingClient(
         val target: VicuAccountTargetDto,
         val status: String,
         val limit: Int,
+        val symbols: List<String>? = null,
+        val after: String? = null,
         val nested: Boolean? = null,
+    )
+
+    @Serializable
+    private data class GetOrderRequestDto(
+        val target: VicuAccountTargetDto,
+        val orderId: String,
+        val nested: Boolean,
     )
 
     @Serializable
@@ -627,23 +688,47 @@ class VicuTradingClient(
         return response.toPortfolioHistoryPoints()
     }
 
-    override suspend fun listOrders(target: VicuAccountTargetDto, status: String, limit: Int): List<AlpacaOrder> {
+    override suspend fun listOrders(
+        target: VicuAccountTargetDto,
+        status: String,
+        limit: Int,
+        symbols: List<String>?,
+        afterIso: String?,
+    ): List<AlpacaOrder> {
         val protoStatus = when (status.lowercase()) {
             "open" -> "ORDER_STATUS_FILTER_OPEN"
             "closed" -> "ORDER_STATUS_FILTER_CLOSED"
             else -> "ORDER_STATUS_FILTER_ALL"
         }
+        val normalizedSymbols = symbols.orEmpty()
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }
         val response: ListOrdersResponseDto = sendTradingRpc(
             path = VicuApiPaths.Trading.LIST_ORDERS,
             body = ListOrdersRequestDto(
                 target = target,
                 status = protoStatus,
                 limit = limit.coerceIn(1, 500),
+                symbols = normalizedSymbols.ifEmpty { null },
+                after = VicuProtoJson.nonEmptyString(afterIso),
                 nested = true,
             ),
             target = target,
         )
         return response.orders.map { it.toAlpacaOrder() }
+    }
+
+    override suspend fun getOrder(
+        target: VicuAccountTargetDto,
+        orderId: String,
+        nested: Boolean,
+    ): AlpacaOrder {
+        val response: OrderEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.GET_ORDER,
+            body = GetOrderRequestDto(target = target, orderId = orderId.trim(), nested = nested),
+            target = target,
+        )
+        return (response.order ?: throw ApiClientError.InvalidResponse).toAlpacaOrder()
     }
 
     override suspend fun placeOrder(
@@ -656,6 +741,20 @@ class VicuTradingClient(
         val response: OrderEnvelopeResponseDto = sendTradingRpc(
             path = VicuApiPaths.Trading.PLACE_ORDER,
             body = request,
+            target = target,
+        )
+        return (response.order ?: throw ApiClientError.InvalidResponse).toAlpacaOrder()
+    }
+
+    override suspend fun replaceOrder(
+        target: VicuAccountTargetDto,
+        orderId: String,
+        request: AlpacaReplaceOrderRequest,
+    ): AlpacaOrder {
+        val dto = ReplaceOrderRequestDto.fromPayload(target, orderId, request)
+        val response: OrderEnvelopeResponseDto = sendTradingRpc(
+            path = VicuApiPaths.Trading.REPLACE_ORDER,
+            body = dto,
             target = target,
         )
         return (response.order ?: throw ApiClientError.InvalidResponse).toAlpacaOrder()

@@ -150,7 +150,7 @@
     <string name="android_more_sign_out_scope_cache">Room WAL Portfolio Cache</string>
     <string name="android_more_sign_out_scope_action_wipe">Wipe Immediately</string>
     <string name="android_more_sign_out_confirm_cta">Sign Out &amp; Wipe Device</string>
-    <string name="android_app_version_phase2a">0.6.0-phase3a</string>
+    <string name="android_app_version_phase2a">0.7.0-phase3b</string>
 
     <!-- Phase 3A: Options chain, detail, trade & FIFO -->
     <string name="android_options_all_types">All</string>
@@ -198,4 +198,58 @@
     <string name="android_ai_copilot_open_destination">Open %1$s</string>
     <string name="android_ai_brief_updated_unknown">Updated</string>
     <string name="android_ai_sources_open_hint">Opens article in browser</string>
+
+    <!-- Phase 3B: Share Posters, Ongoing Notifications, Settings & Compliance -->
+    <string name="android_share_amounts_hidden_badge">Amounts Hidden</string>
+    <string name="android_share_hide_amounts_subtitle">Hide dollar balances and show percentages only</string>
+    <string name="android_share_return_column">Return</string>
+
+    <string name="android_home_copilot_welcome_title">Vicu Portfolio Assistant</string>
+    <string name="android_home_copilot_welcome_subtitle">Ask about portfolio concentration, unrealized P/L, buying power, or open orders.</string>
+    <string name="android_markets_copilot_welcome_title">Vicu Market Assistant</string>
+    <string name="android_markets_copilot_welcome_subtitle">Ask about sector rotation, thematic movers, or capital flows.</string>
+
+    <string name="android_notifications_permission_denied">Notifications are turned off in Android Settings.</string>
+    <string name="android_notifications_channel_ongoing_name">Lock-Screen Live Orders</string>
+    <string name="android_notifications_channel_ongoing_desc">Silent live status cards for working orders.</string>
+    <string name="android_notifications_channel_alerts_name">Order &amp; Account Alerts</string>
+    <string name="android_notifications_channel_alerts_desc">Fills, cancellations, rejections, and account activity.</string>
+    <string name="android_notifications_send_test">Send Test Notification</string>
+    <string name="android_notifications_test_sent">Test notification posted (check permission if not shown).</string>
+    <string name="android_notifications_test_permission_missing">Notification permission required — open Android Settings to enable.</string>
+    <string name="android_notifications_test_title">AAPL Limit Buy · Filled</string>
+    <string name="android_notifications_test_body">10 shares filled @ $224.50 — Tap to view order details</string>
+    <string name="android_notifications_preview_submitted_title">TSLA Limit Buy Submitted</string>
+    <string name="android_notifications_preview_submitted_body">5 shares @ $248.00 · DAY</string>
+    <string name="android_notifications_preview_filled_title">NVDA Market Buy Filled</string>
+    <string name="android_notifications_preview_filled_body">12 shares filled @ $136.40</string>
+    <string name="android_notifications_preview_activity_title">Cash Dividend Credited</string>
+    <string name="android_notifications_preview_activity_body">MSFT dividend +$42.80 settled</string>
+
+    <string name="android_live_activity_android_footer">Android displays working orders as silent Ongoing lock-screen notifications when enabled. Terminal orders update or clear automatically.</string>
+    <string name="android_live_activity_system_disabled">System notifications are disabled; lock-screen live order cards cannot appear.</string>
+    <string name="android_live_activity_preview_order_title">Lock-Screen Order Card Sample</string>
+    <string name="android_live_activity_preview_session_title">Trading Session Card Sample</string>
+    <string name="android_live_activity_preview_filled_progress_format">Filled %1$s of %2$s shares</string>
+
+    <string name="android_settings_hide_amounts_title">Hide Amounts</string>
+    <string name="android_settings_hide_amounts_footer">Masks dollar balances across Home and Share posters while keeping percentage returns visible.</string>
+    <string name="android_settings_privacy_section">Privacy &amp; Display</string>
+    <string name="android_settings_notifications_live_hint">Ongoing lock-screen orders &amp; alerts</string>
+
+    <string name="android_more_cache_section">Local Storage &amp; Cache</string>
+    <string name="android_more_cache_clear_title">Clear Local Cache</string>
+    <string name="android_more_cache_clear_subtitle">Removes cached quotes, market briefs, watchlists, and share image temp files</string>
+    <string name="android_more_cache_clear_confirm_title">Clear Local Cache?</string>
+    <string name="android_more_cache_clear_confirm_message">Clears local Room WAL snapshots and cached share PNGs. Your signed-in account and hardware signing keys remain intact.</string>
+    <string name="android_more_cache_clear_confirm_cta">Clear Cache Now</string>
+    <string name="android_more_cache_cleared_toast">Local cache cleared</string>
+
+    <string name="android_more_upstream_section">Upstream Sync &amp; License Notice</string>
+    <string name="android_more_upstream_repo_label">Upstream Repository</string>
+    <string name="android_more_upstream_repo_value">starriv/vicu</string>
+    <string name="android_more_upstream_commit_label">Synced Commit</string>
+    <string name="android_more_upstream_branch_label">Target Branch</string>
+    <string name="android_more_license_notice_title">Upstream License Boundary</string>
+    <string name="android_more_license_notice_body">Upstream starriv/vicu ships without an open-source LICENSE file (all rights reserved to upstream author). Keep Android code strictly isolated under android/ and verify licensing before external distribution.</string>
 </resources>

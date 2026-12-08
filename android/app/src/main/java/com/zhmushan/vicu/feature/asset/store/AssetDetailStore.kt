@@ -188,12 +188,14 @@ class AssetDetailStore(
     private val alpacaStreamEvents: Flow<AssetRealtimeEvent> = emptyFlow(),
     private val vicuStreamQuotes: Flow<VicuLiveQuoteUpdate> = emptyFlow(),
     private val realtimeScope: CoroutineScope = scope,
+    initialShowsTradeMarkers: Boolean = true,
 ) {
     val symbol: String = rawSymbol.trim().uppercase()
 
     private val _state = MutableStateFlow(
         AssetDetailUiState(
             symbol = symbol,
+            showsTradeMarkers = initialShowsTradeMarkers,
             livePrice = initialQuote?.effectivePrice ?: initialQuote?.lastDone ?: initialPosition?.currentPriceDecimal,
             previousClose = initialQuote?.prevClose ?: initialPosition?.averageEntryPriceDecimal,
             activeSession = initialQuote?.session,

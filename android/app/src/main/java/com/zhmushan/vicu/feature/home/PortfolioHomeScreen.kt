@@ -89,6 +89,8 @@ fun PortfolioHomeScreen(
     onSelectCategoryFilter: (PositionAssetCategory?) -> Unit,
     onSelectSortOrder: (HomePositionSortOrder) -> Unit,
     onOpenCopilot: () -> Unit = {},
+    onOpenPositionsShare: () -> Unit = {},
+    hideAmounts: Boolean = false,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -133,8 +135,10 @@ fun PortfolioHomeScreen(
                         isDemoMode = uiState.isDemoMode,
                         isConnected = uiState.activeAccountContext != null,
                         showCopilotButton = uiState.isConnectedOrDemo,
+                        showShareButton = uiState.isConnectedOrDemo && portfolio.positions.isNotEmpty(),
                         resources = resources,
                         onOpenCopilot = onOpenCopilot,
+                        onOpenShare = onOpenPositionsShare,
                         onRefresh = onRefresh,
                     )
                 }
@@ -220,6 +224,7 @@ fun PortfolioHomeScreen(
                                 HomeOverviewMetricsCard(
                                     account = portfolio.account,
                                     positions = portfolio.positions,
+                                    hideAmounts = hideAmounts,
                                     resources = resources,
                                     onOpenDetail = onOpenAccountDetail,
                                 )
@@ -230,6 +235,7 @@ fun PortfolioHomeScreen(
                                     HomeAllocationCard(
                                         allocation = allocation,
                                         currency = portfolio.account.currency ?: "USD",
+                                        hideAmounts = hideAmounts,
                                         resources = resources,
                                     )
                                 }
@@ -270,6 +276,7 @@ fun PortfolioHomeScreen(
                                         filteredPositions.forEachIndexed { index, position ->
                                             PositionRow(
                                                 position = position,
+                                                hideAmounts = hideAmounts,
                                                 resources = resources,
                                                 onClick = { onOpenAssetDetail(position.symbol) },
                                             )
@@ -307,8 +314,10 @@ private fun HomeHeaderBar(
     isDemoMode: Boolean,
     isConnected: Boolean,
     showCopilotButton: Boolean,
+    showShareButton: Boolean,
     resources: Resources,
     onOpenCopilot: () -> Unit,
+    onOpenShare: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val colors = VicuTheme.colors
@@ -345,6 +354,22 @@ private fun HomeHeaderBar(
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
+        if (showShareButton) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onOpenShare),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = VicuIcons.Action.Share,
+                    contentDescription = resources.getString(R.string.positions_share),
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
         if (showCopilotButton) {
             Box(
                 modifier = Modifier
@@ -355,7 +380,7 @@ private fun HomeHeaderBar(
             ) {
                 Icon(
                     imageVector = VicuIcons.State.Sparkles,
-                    contentDescription = resources.getString(R.string.home_ai_copilot_title),
+                    contentDescription = resources.getString(R.string.assistant_title),
                     tint = colors.brandText,
                     modifier = Modifier.size(19.dp),
                 )
@@ -382,6 +407,7 @@ private fun HomeHeaderBar(
 private fun HomeOverviewMetricsCard(
     account: AlpacaAccount,
     positions: List<AlpacaPosition>,
+    hideAmounts: Boolean,
     resources: Resources,
     onOpenDetail: () -> Unit,
 ) {
@@ -431,16 +457,17 @@ private fun HomeOverviewMetricsCard(
                 modifier = Modifier.size(14.dp),
             )
         }
+        val maskedAmount = "••••"
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = AppFormatting.money(account.equityDecimal, currencyCode = currency),
+            text = if (hideAmounts) maskedAmount else AppFormatting.money(account.equityDecimal, currencyCode = currency),
             style = typography.heroValue,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val changeText = buildString {
-                append(AppFormatting.signedMoney(dayChange, currencyCode = currency))
+                append(if (hideAmounts) maskedAmount else AppFormatting.signedMoney(dayChange, currencyCode = currency))
                 if (dayPct != null) {
                     append(" (")
                     append(AppFormatting.signedPercent(dayPct))
@@ -468,12 +495,12 @@ private fun HomeOverviewMetricsCard(
         ) {
             MetricMiniCell(
                 label = resources.getString(R.string.account_buying_power),
-                value = AppFormatting.compactMoney(account.buyingPowerDecimal, currency),
+                value = if (hideAmounts) maskedAmount else AppFormatting.compactMoney(account.buyingPowerDecimal, currency),
                 modifier = Modifier.weight(1f),
             )
             MetricMiniCell(
                 label = resources.getString(R.string.account_cash),
-                value = AppFormatting.compactMoney(account.cashDecimal, currency),
+                value = if (hideAmounts) maskedAmount else AppFormatting.compactMoney(account.cashDecimal, currency),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -484,12 +511,12 @@ private fun HomeOverviewMetricsCard(
         ) {
             MetricMiniCell(
                 label = resources.getString(R.string.home_ai_overview_market_value),
-                value = AppFormatting.compactMoney(account.longMarketValueDecimal, currency),
+                value = if (hideAmounts) maskedAmount else AppFormatting.compactMoney(account.longMarketValueDecimal, currency),
                 modifier = Modifier.weight(1f),
             )
             MetricMiniCell(
                 label = resources.getString(R.string.home_ai_metric_unrealized_pl),
-                value = AppFormatting.signedMoney(unrealizedTotal, currency),
+                value = if (hideAmounts) maskedAmount else AppFormatting.signedMoney(unrealizedTotal, currency),
                 valueColor = unrealizedColor,
                 modifier = Modifier.weight(1f),
             )
@@ -501,6 +528,7 @@ private fun HomeOverviewMetricsCard(
 private fun HomeAllocationCard(
     allocation: PortfolioAllocationBreakdown,
     currency: String,
+    hideAmounts: Boolean,
     resources: Resources,
 ) {
     val colors = VicuTheme.colors
@@ -584,7 +612,7 @@ private fun HomeAllocationCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = AppFormatting.money(segment.grossValue, currency),
+                    text = if (hideAmounts) "••••" else AppFormatting.money(segment.grossValue, currency),
                     style = typography.withTabularNumbers(typography.rowMeta),
                     color = colors.textSecondary,
                 )
@@ -879,6 +907,7 @@ private fun MetricMiniCell(
 @Composable
 private fun PositionRow(
     position: AlpacaPosition,
+    hideAmounts: Boolean,
     resources: Resources,
     onClick: () -> Unit,
 ) {
@@ -935,14 +964,15 @@ private fun PositionRow(
         }
 
         Column(horizontalAlignment = Alignment.End) {
+            val maskedAmount = "••••"
             Text(
-                text = AppFormatting.money(position.marketValueDecimal),
+                text = if (hideAmounts) maskedAmount else AppFormatting.money(position.marketValueDecimal),
                 style = typography.rowValue,
                 color = colors.textPrimary,
             )
             Spacer(modifier = Modifier.height(2.dp))
             val plSummary = buildString {
-                append(AppFormatting.signedMoney(pl))
+                append(if (hideAmounts) maskedAmount else AppFormatting.signedMoney(pl))
                 if (plPct != null) {
                     append(" (")
                     append(AppFormatting.signedPercent(plPct))

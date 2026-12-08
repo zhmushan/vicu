@@ -110,7 +110,7 @@ fun MarketPulseDetailScreen(
                 },
                 title = {
                     Text(
-                        text = stringResource(R.string.markets_pulse_title),
+                        text = stringResource(R.string.markets_dynamics_title),
                         style = typography.sectionHeader.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -148,7 +148,7 @@ fun MarketPulseDetailScreen(
                     item(key = "empty") {
                         VicuEmptyStateView(
                             icon = VicuIcons.State.Sparkles,
-                            title = stringResource(R.string.markets_pulse_unavailable),
+                            title = stringResource(R.string.markets_dynamics_unavailable),
                             message = stringResource(R.string.markets_pull_to_refresh),
                         )
                     }
@@ -163,16 +163,7 @@ fun MarketPulseDetailScreen(
                                 slotLabel(pulse?.slot, resources)?.let { slot ->
                                     VicuStatusBadge(text = slot, tint = colors.brandText, showDot = true)
                                 }
-                                if (pulse != null && pulse.totalThemes > 0) {
-                                    VicuStatusBadge(
-                                        text = stringResource(
-                                            R.string.markets_pulse_breadth_format,
-                                            pulse.risingThemes,
-                                            pulse.totalThemes,
-                                        ),
-                                        tint = colors.textSecondary,
-                                    )
-                                } else if (snapshot?.breadthSummary?.isNotBlank() == true) {
+                                if (snapshot?.breadthSummary?.isNotBlank() == true) {
                                     VicuStatusBadge(text = snapshot.breadthSummary, tint = colors.textSecondary)
                                 }
                             }
@@ -283,14 +274,14 @@ fun MarketPulseDetailScreen(
                         }
                     }
 
-                    val leaders = pulse?.leaders.orEmpty()
-                    if (leaders.isNotEmpty()) {
-                        item(key = "leaders_header") {
-                            VicuSectionHeader(title = stringResource(R.string.markets_pulse_section_leaders))
+                    val themeNotes = pulse?.leaders.orEmpty() + pulse?.laggards.orEmpty()
+                    if (themeNotes.isNotEmpty()) {
+                        item(key = "themes_header") {
+                            VicuSectionHeader(title = stringResource(R.string.markets_dynamics_section_themes))
                         }
-                        item(key = "leaders") {
+                        item(key = "themes") {
                             ThemeNotesCard(
-                                notes = leaders,
+                                notes = themeNotes,
                                 isPositive = true,
                                 isChineseLocale = isChineseLocale,
                                 titleProvider = ::themeTitle,
@@ -299,46 +290,15 @@ fun MarketPulseDetailScreen(
                         }
                     }
 
-                    val laggards = pulse?.laggards.orEmpty()
-                    if (laggards.isNotEmpty()) {
-                        item(key = "laggards_header") {
-                            VicuSectionHeader(title = stringResource(R.string.markets_pulse_section_laggards))
+                    val flows = pulse?.inflows.orEmpty() + pulse?.outflows.orEmpty()
+                    if (flows.isNotEmpty()) {
+                        item(key = "flows_header") {
+                            VicuSectionHeader(title = stringResource(R.string.markets_dynamics_section_flows))
                         }
-                        item(key = "laggards") {
-                            ThemeNotesCard(
-                                notes = laggards,
-                                isPositive = false,
-                                isChineseLocale = isChineseLocale,
-                                titleProvider = ::themeTitle,
-                                onSelectTheme = onOpenThemeDetail,
-                            )
-                        }
-                    }
-
-                    val inflows = pulse?.inflows.orEmpty()
-                    if (inflows.isNotEmpty()) {
-                        item(key = "inflows_header") {
-                            VicuSectionHeader(title = stringResource(R.string.markets_pulse_section_inflows))
-                        }
-                        item(key = "inflows") {
+                        item(key = "flows") {
                             ThemeFlowsCard(
-                                flows = inflows,
+                                flows = flows,
                                 isPositive = true,
-                                titleProvider = ::themeTitle,
-                                onSelectTheme = onOpenThemeDetail,
-                            )
-                        }
-                    }
-
-                    val outflows = pulse?.outflows.orEmpty()
-                    if (outflows.isNotEmpty()) {
-                        item(key = "outflows_header") {
-                            VicuSectionHeader(title = stringResource(R.string.markets_pulse_section_outflows))
-                        }
-                        item(key = "outflows") {
-                            ThemeFlowsCard(
-                                flows = outflows,
-                                isPositive = false,
                                 titleProvider = ::themeTitle,
                                 onSelectTheme = onOpenThemeDetail,
                             )

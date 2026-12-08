@@ -23,6 +23,7 @@ import com.zhmushan.vicu.core.model.AlpacaTradeUpdateEvent
 import com.zhmushan.vicu.core.model.AlpacaTradeUpdateType
 import com.zhmushan.vicu.core.model.AppAppearanceMode
 import com.zhmushan.vicu.core.model.AppLanguage
+import com.zhmushan.vicu.core.model.AppNotificationPreferences
 import com.zhmushan.vicu.core.model.AssetRealtimeConnectionStatus
 import com.zhmushan.vicu.core.model.BigDecimalMath
 import com.zhmushan.vicu.core.model.BrokerExecutionRoute
@@ -33,7 +34,9 @@ import com.zhmushan.vicu.core.model.CloudThemeBrief
 import com.zhmushan.vicu.core.model.FifoPerformanceEngine
 import com.zhmushan.vicu.core.model.HomePositionSortOrder
 import com.zhmushan.vicu.core.model.InvestmentThemeSort
+import com.zhmushan.vicu.core.model.LiveActivitySettings
 import com.zhmushan.vicu.core.model.LocalPortfolioIntelligenceEngine
+import com.zhmushan.vicu.core.model.MarketDataSourcePreference
 import com.zhmushan.vicu.core.model.MarketIndexQuote
 import com.zhmushan.vicu.core.model.MarketOverview
 import com.zhmushan.vicu.core.model.MarketSearchScope
@@ -48,6 +51,8 @@ import com.zhmushan.vicu.core.model.StockInsightFetch
 import com.zhmushan.vicu.core.model.SymbolFifoSummary
 import com.zhmushan.vicu.core.model.ThemeMemberSort
 import com.zhmushan.vicu.core.model.TradeEnvironment
+import com.zhmushan.vicu.core.model.VicuDeepLink
+import com.zhmushan.vicu.core.model.VicuDeepLinkDestination
 import com.zhmushan.vicu.core.model.VicuLiveQuoteUpdate
 import com.zhmushan.vicu.core.model.VicuSession
 import com.zhmushan.vicu.core.model.WatchlistSortOrder
@@ -73,12 +78,14 @@ import com.zhmushan.vicu.core.storage.DeviceKeyHardwareBacking
 import com.zhmushan.vicu.core.storage.DeviceKeyStoreContract
 import com.zhmushan.vicu.core.storage.VicuSessionStore
 import com.zhmushan.vicu.core.storage.cache.MarketCacheStore
+import com.zhmushan.vicu.core.storage.cache.OptionDataCacheStore
 import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
 import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
 import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailDataSource
 import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailFixture
 import com.zhmushan.vicu.feature.asset.store.LiveAssetDetailDataSource
+import com.zhmushan.vicu.feature.notifications.AndroidOrderNotificationManager
 import com.zhmushan.vicu.feature.options.AssetOptionsStore
 import com.zhmushan.vicu.feature.options.DemoAssetOptionsDataSource
 import com.zhmushan.vicu.feature.options.DemoOptionDetailDataSource
@@ -95,20 +102,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.math.BigDecimal
+import java.util.Locale
 
 enum class MarketsSegment(val rawValue: String) {
     DISCOVER("discover"),
@@ -185,6 +195,11 @@ data class VicuAppUiState(
     val accountActivity: AccountActivityUiState = AccountActivityUiState(),
     val markets: MarketsUiState = MarketsUiState(),
     val allowsFractionalShares: Boolean = true,
+    val hideAmounts: Boolean = false,
+    val showsChartTradeMarkers: Boolean = true,
+    val marketDataSourcePreference: MarketDataSourcePreference = MarketDataSourcePreference.AUTO,
+    val notificationPreferences: AppNotificationPreferences = AppNotificationPreferences.DEFAULT,
+    val liveActivitySettings: LiveActivitySettings = LiveActivitySettings.DEFAULT,
     val tradeUpdateStatus: AssetRealtimeConnectionStatus = AssetRealtimeConnectionStatus.DISCONNECTED,
 ) {
     val isConnectedOrDemo: Boolean
@@ -203,6 +218,10 @@ data class VicuAppUiState(
 sealed interface VicuAppEvent {
     data object NavigateToHome : VicuAppEvent
     data object NavigateToOnboarding : VicuAppEvent
+    data class NavigateToOrderDetail(
+        val orderId: String,
+        val armsCancellation: Boolean = false,
+    ) : VicuAppEvent
 }
 
 class VicuAppViewModel(
@@ -232,13 +251,18 @@ class VicuAppViewModel(
         },
     ),
     private val marketIntelligenceRepository: MarketIntelligenceRepository = MarketIntelligenceRepository(marketsGateway),
+    private val optionCacheStore: OptionDataCacheStore? = null,
+    private val orderNotificationManager: AndroidOrderNotificationManager? = null,
+    private val clearShareCacheAction: () -> Unit = {},
 ) : ViewModel() {
+
+    private val settingsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val _uiState = MutableStateFlow(createInitialUiState())
     val uiState: StateFlow<VicuAppUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<VicuAppEvent>(extraBufferCapacity = 4)
-    val events: SharedFlow<VicuAppEvent> = _events.asSharedFlow()
+    private val _events = Channel<VicuAppEvent>(Channel.BUFFERED)
+    val events: Flow<VicuAppEvent> = _events.receiveAsFlow()
 
     val themesCoordinator: ThemesCoordinator = ThemesCoordinator(
         marketsGateway = marketsGateway,
@@ -365,6 +389,13 @@ class VicuAppViewModel(
         val directCreds = credentialStore.load(env)
         val session = sessionStore.load()
 
+        val notificationPrefs = preferencesStore.notificationPreferencesJson?.let { raw ->
+            runCatching { settingsJson.decodeFromString<AppNotificationPreferences>(raw) }.getOrNull()
+        } ?: AppNotificationPreferences.DEFAULT
+        val liveSettings = preferencesStore.liveActivitySettingsJson?.let { raw ->
+            runCatching { settingsJson.decodeFromString<LiveActivitySettings>(raw) }.getOrNull()
+        } ?: LiveActivitySettings.DEFAULT
+
         return VicuAppUiState(
             appearanceMode = appearance,
             appLanguage = language,
@@ -379,6 +410,11 @@ class VicuAppViewModel(
                 segment = MarketsSegment.fromRaw(preferencesStore.marketsSegmentRaw),
             ),
             allowsFractionalShares = preferencesStore.allowsFractionalShares,
+            hideAmounts = preferencesStore.hideAmounts,
+            showsChartTradeMarkers = preferencesStore.showsChartTradeMarkers,
+            marketDataSourcePreference = preferencesStore.marketDataSourcePreference,
+            notificationPreferences = notificationPrefs,
+            liveActivitySettings = liveSettings,
         )
     }
 
@@ -460,6 +496,90 @@ class VicuAppViewModel(
     fun setAllowsFractionalShares(enabled: Boolean) {
         preferencesStore.allowsFractionalShares = enabled
         _uiState.update { it.copy(allowsFractionalShares = enabled) }
+    }
+
+    fun setHideAmounts(hidden: Boolean) {
+        preferencesStore.hideAmounts = hidden
+        _uiState.update { it.copy(hideAmounts = hidden) }
+    }
+
+    fun setShowsChartTradeMarkers(shows: Boolean) {
+        preferencesStore.showsChartTradeMarkers = shows
+        _uiState.update { it.copy(showsChartTradeMarkers = shows) }
+    }
+
+    fun setMarketDataSourcePreference(pref: MarketDataSourcePreference) {
+        preferencesStore.marketDataSourcePreference = pref
+        _uiState.update { it.copy(marketDataSourcePreference = pref) }
+    }
+
+    fun setNotificationPreferences(prefs: AppNotificationPreferences) {
+        preferencesStore.notificationPreferencesJson = runCatching {
+            settingsJson.encodeToString(prefs)
+        }.getOrNull()
+        _uiState.update { it.copy(notificationPreferences = prefs) }
+        reconcileOngoingNotifications(_uiState.value.portfolio.recentOrders)
+    }
+
+    fun setLiveActivitySettings(settings: LiveActivitySettings) {
+        preferencesStore.liveActivitySettingsJson = runCatching {
+            settingsJson.encodeToString(settings)
+        }.getOrNull()
+        _uiState.update { it.copy(liveActivitySettings = settings) }
+        reconcileOngoingNotifications(_uiState.value.portfolio.recentOrders)
+    }
+
+    fun hasNotificationPermission(): Boolean =
+        orderNotificationManager?.hasNotificationPermission() ?: false
+
+    fun sendTestNotification(): Boolean =
+        orderNotificationManager?.postTestNotification() ?: false
+
+    fun clearLocalCache(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { portfolioCacheStore.clearAll() }
+                runCatching { marketCacheStore.clearAll() }
+                runCatching { watchlistCacheStore.clearAll() }
+                runCatching { optionCacheStore?.clearAll() }
+                runCatching { clearShareCacheAction() }
+            }
+            onComplete()
+        }
+    }
+
+    suspend fun refreshMarketDynamics() {
+        val st = _uiState.value
+        if (st.isDemoMode || !st.hasVicuSession) {
+            refreshMarketPulseNow()
+            refreshMarketTemperature()
+            return
+        }
+        coroutineScope {
+            val pulseJob = async { refreshMarketPulseNow() }
+            val tempJob = async {
+                val temp = withContext(Dispatchers.IO) {
+                    runCatching { marketsGateway.fetchMarketTemperature(14) }.getOrNull()
+                }
+                if (temp != null) {
+                    val scopeId = st.activeAccountContext?.cacheScopeId ?: "anonymous"
+                    withContext(Dispatchers.IO) {
+                        runCatching { marketCacheStore.saveMarketSnapshot(scopeId, temperature = temp) }
+                    }
+                    _uiState.update {
+                        it.copy(
+                            markets = it.markets.copy(
+                                temperature = temp,
+                                isLoadingTemperature = false,
+                                temperatureErrorMessage = null,
+                            ),
+                        )
+                    }
+                }
+            }
+            pulseJob.await()
+            tempJob.await()
+        }
     }
 
     fun setEnvironment(environment: TradeEnvironment) {
@@ -974,6 +1094,19 @@ class VicuAppViewModel(
         _uiState.update { it.copy(lastDeepLinkUri = uriString) }
         if (!uriString.startsWith("vicu://", ignoreCase = true)) return
 
+        val orderRoute = VicuDeepLink.parse(uriString)
+        if (orderRoute is VicuDeepLinkDestination.OrderDetail) {
+            viewModelScope.launch {
+                _events.send(
+                    VicuAppEvent.NavigateToOrderDetail(
+                        orderId = orderRoute.orderId,
+                        armsCancellation = orderRoute.armsCancellation,
+                    ),
+                )
+            }
+            return
+        }
+
         val expectedState = _uiState.value.pendingOAuthState
         if (expectedState.isNullOrBlank()) {
             runCatching { AlpacaOAuthCallbackParser.parseCallbackUrl(uriString, expectedState = "") }
@@ -1060,7 +1193,7 @@ class VicuAppViewModel(
                     watchlistsStore.load(ctx, isDemoMode = false)
                     searchStore.loadCatalog(ctx, isDemoMode = false)
                 }
-                _events.emit(VicuAppEvent.NavigateToHome)
+                _events.send(VicuAppEvent.NavigateToHome)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (err: Throwable) {
@@ -1144,7 +1277,7 @@ class VicuAppViewModel(
                     watchlistsStore.load(ctx, isDemoMode = false)
                     searchStore.loadCatalog(ctx, isDemoMode = false)
                 }
-                _events.emit(VicuAppEvent.NavigateToHome)
+                _events.send(VicuAppEvent.NavigateToHome)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (err: Throwable) {
@@ -1168,7 +1301,7 @@ class VicuAppViewModel(
         }
         loadDemoExperience()
         viewModelScope.launch {
-            _events.emit(VicuAppEvent.NavigateToHome)
+            _events.send(VicuAppEvent.NavigateToHome)
         }
     }
 
@@ -1320,6 +1453,7 @@ class VicuAppViewModel(
                     ),
                 )
             }
+            reconcileOngoingNotifications(orders)
             syncSearchContext()
         } catch (cancel: CancellationException) {
             throw cancel
@@ -1609,6 +1743,7 @@ class VicuAppViewModel(
             initialPosition = initialPosition,
             alpacaStreamEvents = realtimeCoordinator.alpacaEvents,
             vicuStreamQuotes = realtimeCoordinator.quoteUpdates,
+            initialShowsTradeMarkers = state.showsChartTradeMarkers,
         )
     }
 
@@ -1819,6 +1954,12 @@ class VicuAppViewModel(
                 )
             }
             mutation.events.forEach { realtimeCoordinator.emitSimulatedTradeUpdate(it) }
+            orderNotificationManager?.onOrderSubmitted(
+                order = mutation.order,
+                preferences = _uiState.value.notificationPreferences,
+                isChinese = isChineseAppLocale(),
+            )
+            reconcileOngoingNotifications(_uiState.value.portfolio.recentOrders)
             return@withLock mutation.order
         }
 
@@ -1830,6 +1971,12 @@ class VicuAppViewModel(
                 ),
             )
         }
+        orderNotificationManager?.onOrderSubmitted(
+            order = submitted,
+            preferences = _uiState.value.notificationPreferences,
+            isChinese = isChineseAppLocale(),
+        )
+        reconcileOngoingNotifications(_uiState.value.portfolio.recentOrders)
         scheduleStreamPortfolioRefresh(ctx, delayMs = 250L)
         return@withLock submitted
     }
@@ -1938,6 +2085,7 @@ class VicuAppViewModel(
                     ),
                 )
             }
+            reconcileOngoingNotifications(_uiState.value.portfolio.recentOrders)
             scheduleStreamPortfolioRefresh(ctx, delayMs = 300L)
             return Result.success(refreshed)
         } catch (cancel: CancellationException) {
@@ -2012,10 +2160,34 @@ class VicuAppViewModel(
         }
 
         val state = _uiState.value
+        val isZh = isChineseAppLocale()
+        orderNotificationManager?.onTradeUpdate(
+            event = event,
+            preferences = state.notificationPreferences,
+            isChinese = isZh,
+        )
+        reconcileOngoingNotifications(state.portfolio.recentOrders)
+
         val ctx = state.activeAccountContext
         if (!state.isDemoMode && ctx != null && shouldTriggerPortfolioRefresh(event.eventType)) {
             scheduleStreamPortfolioRefresh(ctx, delayMs = 500L)
         }
+    }
+
+    private fun reconcileOngoingNotifications(orders: List<AlpacaOrder>) {
+        val st = _uiState.value
+        orderNotificationManager?.reconcileOrders(
+            orders = orders,
+            preferences = st.notificationPreferences,
+            liveSettings = st.liveActivitySettings,
+            isChinese = isChineseAppLocale(),
+        )
+    }
+
+    private fun isChineseAppLocale(): Boolean = when (_uiState.value.appLanguage) {
+        AppLanguage.SIMPLIFIED_CHINESE -> true
+        AppLanguage.ENGLISH -> false
+        AppLanguage.SYSTEM -> Locale.getDefault().language.startsWith("zh", ignoreCase = true)
     }
 
     private fun shouldTriggerPortfolioRefresh(type: AlpacaTradeUpdateType): Boolean = when (type) {
@@ -2069,6 +2241,7 @@ class VicuAppViewModel(
 
         pollingController.stop()
         realtimeCoordinator.onAccountContextChanged(null)
+        orderNotificationManager?.clearAll()
 
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -2081,6 +2254,8 @@ class VicuAppViewModel(
                 runCatching { portfolioCacheStore.clearAll() }
                 runCatching { marketCacheStore.clearAll() }
                 runCatching { watchlistCacheStore.clearAll() }
+                runCatching { optionCacheStore?.clearAll() }
+                runCatching { clearShareCacheAction() }
                 preferencesStore.clearAccountBindings()
             }
 
@@ -2105,7 +2280,7 @@ class VicuAppViewModel(
                 )
             }
             onComplete()
-            _events.emit(VicuAppEvent.NavigateToOnboarding)
+            _events.send(VicuAppEvent.NavigateToOnboarding)
         }
     }
 
@@ -2132,6 +2307,9 @@ class VicuAppViewModel(
                 watchlistPreferences = container.watchlistPreferences,
                 optionsGateway = container.optionsGateway,
                 marketIntelligenceRepository = container.marketIntelligenceRepository,
+                optionCacheStore = container.optionCacheStore,
+                orderNotificationManager = container.orderNotificationManager,
+                clearShareCacheAction = container::clearShareCache,
             ) as T
         }
     }

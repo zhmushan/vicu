@@ -12,13 +12,21 @@ android {
         applicationId = "com.zhmushan.vicu"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.5.0-phase2c"
+        versionCode = 7
+        versionName = "0.7.0-phase3b"
+
+        buildConfigField("String", "UPSTREAM_SHORT_SHA", "\"dd5c78c\"")
+        buildConfigField("String", "UPSTREAM_BRANCH", "\"main\"")
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
@@ -29,6 +37,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

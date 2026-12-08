@@ -49,6 +49,7 @@ import com.zhmushan.vicu.core.designsystem.VicuStatusBadge
 import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.model.BigDecimalMath
+import com.zhmushan.vicu.core.model.CloudMarketTemperature
 import com.zhmushan.vicu.core.model.MarketTemperatureComponent
 import com.zhmushan.vicu.core.model.MarketTemperatureKind
 import com.zhmushan.vicu.core.model.MarketTemperaturePoint
@@ -107,7 +108,7 @@ fun MarketTemperatureDetailScreen(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = resources.getString(R.string.markets_temperature_title),
+                        text = resources.getString(R.string.markets_dynamics_segment_temperature),
                         style = typography.pageTitle,
                         color = colors.textPrimary,
                         modifier = Modifier.weight(1f),
@@ -133,7 +134,7 @@ fun MarketTemperatureDetailScreen(
                 item {
                     VicuCard {
                         VicuEmptyStateView(
-                            title = resources.getString(R.string.markets_temperature_unavailable),
+                            title = resources.getString(R.string.markets_dynamics_unavailable),
                             message = marketsState.temperatureErrorMessage ?: resources.getString(R.string.markets_pull_to_refresh),
                             icon = VicuIcons.State.Thermometer,
                             actionLabel = resources.getString(R.string.common_retry),
@@ -181,50 +182,56 @@ fun MarketTemperatureDetailScreen(
                                 color = colors.textPrimary,
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = resources.getString(R.string.markets_temperature_scale_note),
-                            style = typography.caption,
-                            color = colors.textSecondary,
-                        )
                     }
                 }
 
-                if (validHistory.size >= 2) {
-                    item {
-                        VicuSectionHeader(title = resources.getString(R.string.markets_temperature_section_history))
-                    }
-                    item {
-                        TemperatureHistoryChartCard(
-                            points = validHistory,
-                            accentColor = levelTint,
-                        )
-                    }
-                }
-
-                if (temp.components.isNotEmpty()) {
-                    item {
-                        VicuSectionHeader(title = resources.getString(R.string.markets_temperature_section_dimensions))
-                    }
-                    item {
-                        VicuCard {
-                            temp.components.forEachIndexed { idx, component ->
-                                TemperatureDimensionRow(
-                                    component = component,
-                                    resources = resources,
-                                )
-                                if (idx < temp.components.lastIndex) {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    VicuCardDivider()
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                }
-                            }
-                        }
-                    }
+                item {
+                    MarketTemperatureBreakdownContent(
+                        temp = temp,
+                        resources = resources,
+                    )
                 }
             }
         }
         VicuStatusBarScrim(modifier = Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+internal fun MarketTemperatureBreakdownContent(
+    temp: CloudMarketTemperature,
+    resources: Resources,
+) {
+    val colors = VicuTheme.colors
+    val spacing = VicuTheme.spacing
+    val validHistory = remember(temp) { temp.validHistory }
+    val levelTint = temperatureTint(temp.level, colors)
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.group)) {
+        if (validHistory.size >= 2) {
+            VicuSectionHeader(title = resources.getString(R.string.markets_temperature_section_history))
+            TemperatureHistoryChartCard(
+                points = validHistory,
+                accentColor = levelTint,
+            )
+        }
+
+        if (temp.components.isNotEmpty()) {
+            VicuSectionHeader(title = resources.getString(R.string.markets_temperature_section_dimensions))
+            VicuCard {
+                temp.components.forEachIndexed { idx, component ->
+                    TemperatureDimensionRow(
+                        component = component,
+                        resources = resources,
+                    )
+                    if (idx < temp.components.lastIndex) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        VicuCardDivider()
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

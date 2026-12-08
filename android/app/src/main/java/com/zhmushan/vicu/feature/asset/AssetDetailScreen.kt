@@ -56,6 +56,7 @@ import com.zhmushan.vicu.core.designsystem.VicuSkeletonBlock
 import com.zhmushan.vicu.core.designsystem.VicuStatusBarScrim
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
+import com.zhmushan.vicu.core.model.AlpacaDateParser
 import com.zhmushan.vicu.core.model.AlpacaNewsArticle
 import com.zhmushan.vicu.core.model.AppFormatting
 import com.zhmushan.vicu.core.model.OptionContractDescriptor
@@ -63,6 +64,8 @@ import com.zhmushan.vicu.core.model.StockInsightFetch
 import com.zhmushan.vicu.core.model.SymbolFifoSummary
 import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
 import com.zhmushan.vicu.feature.intelligence.AssetInsightPanel
+import com.zhmushan.vicu.feature.share.AssetPositionSharePayload
+import com.zhmushan.vicu.feature.share.AssetSharePayload
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.math.BigDecimal
@@ -78,8 +81,11 @@ fun AssetDetailScreen(
     onOpenTrade: (symbol: String, side: String, lastPrice: BigDecimal?) -> Unit,
     stockInsightFetch: StockInsightFetch = StockInsightFetch.Unavailable,
     fifoSummary: SymbolFifoSummary? = null,
+    hideAmounts: Boolean = false,
     onOpenOptionsChain: (symbol: String, displayName: String, underlyingSpot: BigDecimal?) -> Unit = { _, _, _ -> },
     onOpenStockInsight: (symbol: String) -> Unit = {},
+    onOpenAssetShare: (AssetSharePayload) -> Unit = {},
+    onOpenPositionShare: (AssetPositionSharePayload) -> Unit = {},
 ) {
     val state by store.state.collectAsStateWithLifecycle()
     val colors = VicuTheme.colors
@@ -199,6 +205,74 @@ fun AssetDetailScreen(
                             .clip(CircleShape)
                             .clickable(role = Role.Button) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val displayName = state.companyBrief?.resolvedDisplayName(isChineseLocale)
+                                    ?: state.asset?.name
+                                    ?: state.symbol
+                                val dailyBar = state.snapshot?.dailyBar
+                                val points = state.chartSeries.points
+                                val resolvedHigh = dailyBar?.high ?: points
+                                    .maxOfOrNull { it.sanitizedHigh }
+                                    ?.takeIf { it.isFinite() && it > 0.0 }
+                                    ?.let { BigDecimal.valueOf(it) }
+                                val resolvedLow = dailyBar?.low ?: points
+                                    .minOfOrNull { it.sanitizedLow }
+                                    ?.takeIf { it.isFinite() && it > 0.0 }
+                                    ?.let { BigDecimal.valueOf(it) }
+                                val resolvedOpen = dailyBar?.open ?: points.firstOrNull()?.open
+                                    ?.takeIf { it.isFinite() && it > 0.0 }
+                                    ?.let { BigDecimal.valueOf(it) }
+                                val resolvedVolume = dailyBar?.volume ?: points
+                                    .sumOf { it.sanitizedVolume }
+                                    .takeIf { it.isFinite() && it > 0.0 }
+                                    ?.let { BigDecimal.valueOf(it) }
+                                val updatedMs = hero.timestampEpochMillis
+                                    ?: state.snapshot?.updatedAtIso?.let { AlpacaDateParser.parseEpochMillis(it) }
+                                    ?: System.currentTimeMillis()
+                                onOpenAssetShare(
+                                    AssetSharePayload(
+                                        symbol = state.symbol,
+                                        displayName = displayName,
+                                        exchange = state.asset?.exchange.orEmpty(),
+                                        assetClass = state.asset?.assetClass ?: if (OptionContractDescriptor.isOccSymbol(state.symbol)) {
+                                            "us_option"
+                                        } else {
+                                            "us_equity"
+                                        },
+                                        range = state.selectedRange,
+                                        points = points,
+                                        tradeMarkers = state.tradeMarkerSet.markers,
+                                        showsTradeMarkers = state.showsTradeMarkers,
+                                        currentPrice = hero.price,
+                                        priceChange = hero.delta,
+                                        percentChangeFraction = hero.deltaPercent,
+                                        isPositive = hero.isPositive,
+                                        open = resolvedOpen,
+                                        high = resolvedHigh,
+                                        low = resolvedLow,
+                                        volume = resolvedVolume,
+                                        updatedAtEpochMs = updatedMs,
+                                    ),
+                                )
+                            }
+                            .semantics {
+                                contentDescription = resources.getString(R.string.asset_share_title)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = VicuIcons.Action.Share,
+                            contentDescription = resources.getString(R.string.asset_share_title),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleFavorite()
                             }
                             .semantics {
@@ -289,6 +363,20 @@ fun AssetDetailScreen(
                                 position = position,
                                 resources = resources,
                                 fifoSummary = fifoSummary,
+                                hideAmounts = hideAmounts,
+                                onSharePosition = {
+                                    val displayName = state.companyBrief?.resolvedDisplayName(isChineseLocale)
+                                        ?: state.asset?.name
+                                        ?: state.symbol
+                                    onOpenPositionShare(
+                                        AssetPositionSharePayload(
+                                            symbol = state.symbol,
+                                            displayName = displayName,
+                                            exchange = state.asset?.exchange.orEmpty(),
+                                            position = position,
+                                        ),
+                                    )
+                                },
                             )
                         }
                     }

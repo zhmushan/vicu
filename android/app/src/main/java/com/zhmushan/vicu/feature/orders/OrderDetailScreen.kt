@@ -93,6 +93,7 @@ fun OrderDetailScreen(
     onOpenAssetDetail: (String) -> Unit,
     onBack: () -> Unit,
     positions: List<AlpacaPosition> = emptyList(),
+    armsCancellation: Boolean = false,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -106,6 +107,7 @@ fun OrderDetailScreen(
     var isLoading by remember(orderId) { mutableStateOf(cachedOrder == null) }
     var showModifySheet by remember { mutableStateOf(false) }
     var showCancelSheet by remember { mutableStateOf(false) }
+    var hasConsumedCancelArm by remember(orderId, armsCancellation) { mutableStateOf(false) }
     var isMutating by remember { mutableStateOf(false) }
     var sheetErrorMessage by remember { mutableStateOf<String?>(null) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
@@ -115,6 +117,16 @@ fun OrderDetailScreen(
             cachedOrder != null && cachedOrder.id == orderId -> cachedOrder
             fetchedOrder != null && fetchedOrder?.id == orderId -> fetchedOrder
             else -> cachedOrder ?: fetchedOrder
+        }
+    }
+
+    LaunchedEffect(resolvedOrder, armsCancellation) {
+        if (armsCancellation && !hasConsumedCancelArm) {
+            val current = resolvedOrder
+            if (current != null && current.supportsCancellation) {
+                hasConsumedCancelArm = true
+                showCancelSheet = true
+            }
         }
     }
 

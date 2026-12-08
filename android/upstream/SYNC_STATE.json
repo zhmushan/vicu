@@ -2,14 +2,14 @@
   "schema_version": 1,
   "upstream_repo": "starriv/vicu",
   "upstream_branch": "main",
-  "upstream_sha": "a8f03f891a2297b8d9f5059a3052f74309e5176b",
-  "upstream_short_sha": "a8f03f8",
-  "upstream_commit_date": "2026-12-08T04:00:15+08:00",
+  "upstream_sha": "dd5c78cd93a29ba96da02c08ba58ca217b8fd668",
+  "upstream_short_sha": "dd5c78c",
+  "upstream_commit_date": "2026-12-08T15:40:04+08:00",
   "last_synced_at": "2026-12-08",
   "localization": {
     "source": "Resources/Localizable.xcstrings",
-    "total_keys": 1243,
-    "string_entries": 1242,
+    "total_keys": 1219,
+    "string_entries": 1218,
     "plural_entries": 1,
     "outputs": [
       "android/app/src/main/res/values/strings.xml",
@@ -20,11 +20,11 @@
     "android/upstream/vectors/request_signing_vectors.json"
   ],
   "module_coverage": {
-    ":core:model": "phase3a_options_fifo_ai_models",
-    ":core:designsystem": "phase3a_complete",
-    ":core:network": "phase3a_options_market_intelligence",
-    ":core:storage": "phase3a_option_data_cache",
-    ":core:charts": "phase3a_option_payoff_chart",
-    ":app": "phase3a_options_ai_briefs_copilots"
+    ":core:model": "phase3b_complete",
+    ":core:designsystem": "phase3b_complete",
+    ":core:network": "phase3b_complete",
+    ":core:storage": "phase3b_complete",
+    ":core:charts": "phase3b_complete",
+    ":app": "phase3b_complete"
   }
 }

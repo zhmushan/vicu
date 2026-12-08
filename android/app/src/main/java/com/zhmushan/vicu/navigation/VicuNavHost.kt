@@ -71,11 +71,13 @@ import com.zhmushan.vicu.feature.intelligence.MarketAICopilotSheet
 import com.zhmushan.vicu.feature.intelligence.MarketPulseDetailScreen
 import com.zhmushan.vicu.feature.intelligence.StockInsightDetailScreen
 import com.zhmushan.vicu.feature.intelligence.ThemeBriefDetailScreen
+import com.zhmushan.vicu.feature.markets.MarketDynamicsDetailScreen
 import com.zhmushan.vicu.feature.markets.MarketTemperatureDetailScreen
 import com.zhmushan.vicu.feature.markets.MarketsScreen
 import com.zhmushan.vicu.feature.markets.ThemeDetailScreen
 import com.zhmushan.vicu.feature.markets.ThemesDirectoryScreen
 import com.zhmushan.vicu.feature.more.MoreSettingsScreen
+import com.zhmushan.vicu.feature.notifications.NotificationSettingsScreen
 import com.zhmushan.vicu.feature.onboarding.LoginScreen
 import com.zhmushan.vicu.feature.options.AssetOptionsScreen
 import com.zhmushan.vicu.feature.options.OptionDetailScreen
@@ -83,6 +85,9 @@ import com.zhmushan.vicu.feature.options.OptionTradeScreen
 import com.zhmushan.vicu.feature.orders.OrderDetailScreen
 import com.zhmushan.vicu.feature.orders.OrdersScreen
 import com.zhmushan.vicu.feature.search.MarketSearchScreen
+import com.zhmushan.vicu.feature.share.PositionsSharePayload
+import com.zhmushan.vicu.feature.share.SharePosterRequest
+import com.zhmushan.vicu.feature.share.SharePosterSheet
 import com.zhmushan.vicu.feature.trade.TradeScreen
 import com.zhmushan.vicu.feature.watchlists.WatchlistsScreen
 import dev.chrisbanes.haze.hazeSource
@@ -96,6 +101,7 @@ object VicuRoutes {
     const val MARKETS = "markets"
     const val MARKET_TEMPERATURE = "markets/temperature"
     const val MARKET_PULSE = "markets/pulse"
+    const val MARKET_DYNAMICS = "markets/dynamics"
     const val THEMES_DIRECTORY = "themes"
     const val THEME_DETAIL = "themes/{slug}"
     const val THEME_BRIEF = "themes/{slug}/brief"
@@ -108,8 +114,9 @@ object VicuRoutes {
     const val OPTION_TRADE = "option/{contractSymbol}/trade/{side}?price={price}&spot={spot}"
     const val TRADE_TICKET = "trade/{symbol}/{side}?price={price}"
     const val ORDERS = "orders"
-    const val ORDER_DETAIL = "order/{orderId}"
+    const val ORDER_DETAIL = "order/{orderId}?cancel={cancel}"
     const val MORE = "more"
+    const val NOTIFICATIONS_SETTINGS = "settings/notifications"
 
     fun themeDetailRoute(slug: String): String = "themes/${Uri.encode(slug)}"
     fun themeBriefRoute(slug: String): String = "themes/${Uri.encode(slug)}/brief"
@@ -144,7 +151,8 @@ object VicuRoutes {
         val base = "trade/${Uri.encode(symbol.trim().uppercase())}/${Uri.encode(side.lowercase())}"
         return if (!price.isNullOrBlank()) "$base?price=${Uri.encode(price)}" else base
     }
-    fun orderDetailRoute(orderId: String): String = "order/${Uri.encode(orderId)}"
+    fun orderDetailRoute(orderId: String, armsCancellation: Boolean = false): String =
+        "order/${Uri.encode(orderId)}?cancel=$armsCancellation"
 }
 
 enum class VicuTabItem(
@@ -192,6 +200,7 @@ fun VicuRootNavHost(
     var showMarketCopilotSheet by remember { mutableStateOf(false) }
     var marketCopilotFocusedSlug by remember { mutableStateOf<String?>(null) }
     var cachedOptionSnapshot by remember { mutableStateOf<AlpacaOptionSnapshot?>(null) }
+    var activeShareRequest by remember { mutableStateOf<SharePosterRequest?>(null) }
 
     fun navigateAssetOrOption(rawSymbol: String) {
         val clean = rawSymbol.trim().uppercase()
@@ -220,6 +229,16 @@ fun VicuRootNavHost(
                 VicuAppEvent.NavigateToOnboarding -> {
                     navController.navigate(VicuRoutes.ONBOARDING) {
                         popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+                is VicuAppEvent.NavigateToOrderDetail -> {
+                    navController.navigate(
+                        VicuRoutes.orderDetailRoute(
+                            orderId = event.orderId,
+                            armsCancellation = event.armsCancellation,
+                        ),
+                    ) {
                         launchSingleTop = true
                     }
                 }
@@ -281,6 +300,15 @@ fun VicuRootNavHost(
                     onSelectCategoryFilter = viewModel::setPositionCategoryFilter,
                     onSelectSortOrder = viewModel::setPositionSortOrder,
                     onOpenCopilot = { showHomeCopilotSheet = true },
+                    onOpenPositionsShare = {
+                        activeShareRequest = SharePosterRequest.Positions(
+                            PositionsSharePayload(
+                                positions = uiState.portfolio.positions,
+                                account = uiState.portfolio.account,
+                            ),
+                        )
+                    },
+                    hideAmounts = uiState.hideAmounts,
                 )
             }
 
@@ -320,11 +348,30 @@ fun VicuRootNavHost(
                     onOpenWatchlists = { navController.navigate(VicuRoutes.WATCHLISTS) },
                     onOpenAssetDetail = { sym -> navController.navigate(VicuRoutes.assetDetailRoute(sym)) },
                     isChineseLocale = isChineseLocale,
-                    onOpenMarketPulse = { navController.navigate(VicuRoutes.MARKET_PULSE) },
+                    onOpenMarketPulse = { navController.navigate(VicuRoutes.MARKET_DYNAMICS) },
                     onOpenMarketCopilot = {
                         marketCopilotFocusedSlug = null
                         showMarketCopilotSheet = true
                     },
+                    onOpenMarketDynamics = { navController.navigate(VicuRoutes.MARKET_DYNAMICS) },
+                )
+            }
+
+            composable(VicuRoutes.MARKET_DYNAMICS) {
+                MarketDynamicsDetailScreen(
+                    marketsState = uiState.markets,
+                    themesBySlug = themesState.catalog.associateBy { it.id },
+                    quotesBySlug = themesState.quotesBySlug,
+                    isChineseLocale = isChineseLocale,
+                    resources = resources,
+                    onRefreshAll = viewModel::refreshMarketDynamics,
+                    onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
+                    onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
+                    onAskCopilot = {
+                        marketCopilotFocusedSlug = null
+                        showMarketCopilotSheet = true
+                    },
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
 
@@ -404,6 +451,9 @@ fun VicuRootNavHost(
                     onOpenMarketCopilot = {
                         marketCopilotFocusedSlug = slug
                         showMarketCopilotSheet = true
+                    },
+                    onOpenThemeShare = { payload ->
+                        activeShareRequest = SharePosterRequest.Theme(payload)
                     },
                 )
             }
@@ -541,6 +591,7 @@ fun VicuRootNavHost(
                     },
                     stockInsightFetch = insightFetch,
                     fifoSummary = fifoSummary,
+                    hideAmounts = uiState.hideAmounts,
                     onOpenOptionsChain = { sym, name, spot ->
                         navController.navigate(
                             VicuRoutes.assetOptionsRoute(
@@ -552,6 +603,12 @@ fun VicuRootNavHost(
                     },
                     onOpenStockInsight = { sym ->
                         navController.navigate(VicuRoutes.stockInsightRoute(sym))
+                    },
+                    onOpenAssetShare = { payload ->
+                        activeShareRequest = SharePosterRequest.Asset(payload)
+                    },
+                    onOpenPositionShare = { payload ->
+                        activeShareRequest = SharePosterRequest.AssetPosition(payload)
                     },
                 )
             }
@@ -779,9 +836,16 @@ fun VicuRootNavHost(
 
             composable(
                 route = VicuRoutes.ORDER_DETAIL,
-                arguments = listOf(navArgument("orderId") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("orderId") { type = NavType.StringType },
+                    navArgument("cancel") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
+                ),
             ) { entry ->
                 val orderId = Uri.decode(entry.arguments?.getString("orderId").orEmpty())
+                val armsCancellation = entry.arguments?.getBoolean("cancel") == true
                 val cachedOrder = uiState.portfolio.recentOrders.firstOrNull { it.id == orderId }
                 OrderDetailScreen(
                     orderId = orderId,
@@ -799,6 +863,7 @@ fun VicuRootNavHost(
                     onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
                     onBack = { navController.popBackStack() },
                     positions = uiState.portfolio.positions,
+                    armsCancellation = armsCancellation,
                 )
             }
 
@@ -809,10 +874,30 @@ fun VicuRootNavHost(
                     onAppearanceChange = viewModel::setAppearanceMode,
                     onLanguageChange = viewModel::setAppLanguage,
                     onEnvironmentChange = viewModel::setEnvironment,
+                    onOpenNotifications = { navController.navigate(VicuRoutes.NOTIFICATIONS_SETTINGS) },
+                    onHideAmountsChange = viewModel::setHideAmounts,
+                    onFractionalSharesChange = viewModel::setAllowsFractionalShares,
+                    onShowsChartTradeMarkersChange = viewModel::setShowsChartTradeMarkers,
+                    onMarketDataSourceChange = viewModel::setMarketDataSourcePreference,
+                    onClearCache = { onDone -> viewModel.clearLocalCache(onComplete = onDone) },
                     onOpenLogin = { navController.navigate(VicuRoutes.ONBOARDING) },
                     onSignOutConfirmed = { onDone ->
                         viewModel.signOutAndClearKeys(onComplete = onDone)
                     },
+                )
+            }
+
+            composable(VicuRoutes.NOTIFICATIONS_SETTINGS) {
+                NotificationSettingsScreen(
+                    preferences = uiState.notificationPreferences,
+                    liveSettings = uiState.liveActivitySettings,
+                    isChineseLocale = isChineseLocale,
+                    hasSystemPermission = viewModel::hasNotificationPermission,
+                    resources = resources,
+                    onUpdatePreferences = viewModel::setNotificationPreferences,
+                    onUpdateLiveSettings = viewModel::setLiveActivitySettings,
+                    onSendTestNotification = viewModel::sendTestNotification,
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
@@ -937,6 +1022,18 @@ fun VicuRootNavHost(
                 onOpenThemeDetail = { slug -> navController.navigate(VicuRoutes.themeDetailRoute(slug)) },
                 onOpenAssetDetail = { sym -> navigateAssetOrOption(sym) },
                 onDismiss = { showMarketCopilotSheet = false },
+            )
+        }
+
+        activeShareRequest?.let { req ->
+            SharePosterSheet(
+                request = req,
+                initialIsDark = colors.isDark,
+                initialHideAmounts = uiState.hideAmounts,
+                isChineseLocale = isChineseLocale,
+                resources = resources,
+                onHideAmountsChanged = viewModel::setHideAmounts,
+                onDismiss = { activeShareRequest = null },
             )
         }
     }

@@ -344,6 +344,22 @@ class AppPreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_ALLOWS_FRACTIONAL_SHARES, true)
         set(value) = prefs.edit().putBoolean(KEY_ALLOWS_FRACTIONAL_SHARES, value).apply()
 
+    var hideAmounts: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_AMOUNTS, false)
+        set(value) = prefs.edit().putBoolean(KEY_HIDE_AMOUNTS, value).apply()
+
+    var showsChartTradeMarkers: Boolean
+        get() = prefs.getBoolean(KEY_SHOWS_CHART_TRADE_MARKERS, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOWS_CHART_TRADE_MARKERS, value).apply()
+
+    var notificationPreferencesJson: String?
+        get() = prefs.getString(KEY_NOTIFICATION_PREFS_JSON, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_NOTIFICATION_PREFS_JSON, value).apply()
+
+    var liveActivitySettingsJson: String?
+        get() = prefs.getString(KEY_LIVE_ACTIVITY_SETTINGS_JSON, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_LIVE_ACTIVITY_SETTINGS_JSON, value).apply()
+
     fun getPreferredIdentityId(env: TradeEnvironment): String? =
         prefs.getString("preferred_identity_${env.rawValue}", null)?.takeIf { it.isNotBlank() }
 
@@ -418,6 +434,10 @@ class AppPreferencesStore(context: Context) {
         const val KEY_MARKET_DATA_SOURCE = "market_data_source"
         const val KEY_DEMO_MODE = "demo_mode"
         const val KEY_ALLOWS_FRACTIONAL_SHARES = "allows_fractional_shares"
+        const val KEY_HIDE_AMOUNTS = "hide_amounts"
+        const val KEY_SHOWS_CHART_TRADE_MARKERS = "shows_chart_trade_markers"
+        const val KEY_NOTIFICATION_PREFS_JSON = "notification_preferences_json"
+        const val KEY_LIVE_ACTIVITY_SETTINGS_JSON = "live_activity_settings_json"
         const val KEY_WATCHLIST_SORT = "watchlist_sort_order"
         const val KEY_WATCHLIST_CHANGE_DISPLAY = "watchlist_change_display"
         const val KEY_MARKETS_SEGMENT = "markets_segment"

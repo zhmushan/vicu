@@ -60,6 +60,9 @@ data class ThemeQuoteSummaryDto(
     val asOf: String? = null,
     val asOfIso: String? = null,
     @SerialName("as_of") val asOfSnake: String? = null,
+    val sessionDate: String? = null,
+    @SerialName("session_date") val sessionDateSnake: String? = null,
+    val sessionDateIso: String? = null,
 ) {
     fun toDomain(): ThemeQuoteSummary? {
         val chg = VicuProtoJson.decodeProtoBigDecimal(changePercent ?: changePercentSnake) ?: return null
@@ -77,6 +80,7 @@ data class ThemeQuoteSummaryDto(
             quotedCount = quoted,
             session = VicuStockQuoteDto.parseSession(session),
             asOfIso = asOfIso ?: asOf ?: asOfSnake,
+            sessionDateIso = (sessionDateIso ?: sessionDate ?: sessionDateSnake)?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 }

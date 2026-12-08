@@ -159,7 +159,7 @@ fun MarketAICopilotSheet(
     }
 
     VicuActionSheet(
-        title = stringResource(R.string.markets_copilot_title),
+        title = stringResource(R.string.assistant_title),
         onDismissRequest = onDismiss,
         closeContentDescription = stringResource(R.string.common_close),
     ) {
@@ -185,7 +185,7 @@ fun MarketAICopilotSheet(
                     ) {
                         Text(
                             text = focusedTheme?.theme?.title
-                                ?: stringResource(R.string.markets_copilot_welcome_title),
+                                ?: stringResource(R.string.android_markets_copilot_welcome_title),
                             style = typography.sectionHeader,
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
@@ -199,7 +199,7 @@ fun MarketAICopilotSheet(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = pulseSnapshot?.summaryText?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.markets_copilot_welcome_subtitle),
+                            ?: stringResource(R.string.android_markets_copilot_welcome_subtitle),
                         style = typography.caption,
                         color = colors.textSecondary,
                     )
@@ -300,7 +300,7 @@ fun MarketAICopilotSheet(
                     onValueChange = { draftQuery = it },
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.markets_copilot_placeholder),
+                            text = stringResource(R.string.assistant_composer_placeholder),
                             style = typography.caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

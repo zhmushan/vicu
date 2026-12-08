@@ -48,13 +48,8 @@ fun AIMarketPulseCard(
     val typography = VicuTheme.typography
     val summaryText = cloudPulse?.localizedSummary(isChineseLocale)?.takeIf { it.isNotBlank() }
         ?: snapshot?.summaryText?.takeIf { it.isNotBlank() }
-        ?: resources.getString(R.string.markets_pulse_unavailable)
-    val breadthBadge = when {
-        cloudPulse != null && cloudPulse.totalThemes > 0 ->
-            resources.getString(R.string.markets_pulse_breadth_format, cloudPulse.risingThemes, cloudPulse.totalThemes)
-        snapshot != null && snapshot.breadthSummary.isNotBlank() -> snapshot.breadthSummary
-        else -> null
-    }
+        ?: resources.getString(R.string.markets_dynamics_unavailable)
+    val breadthBadge = snapshot?.breadthSummary?.takeIf { it.isNotBlank() }
 
     VicuCard(
         modifier = modifier.clickable(role = Role.Button, onClick = onOpenDetail),
@@ -71,7 +66,7 @@ fun AIMarketPulseCard(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = resources.getString(R.string.markets_pulse_title),
+                text = resources.getString(R.string.markets_dynamics_title),
                 style = typography.sectionHeader,
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f),
@@ -87,7 +82,7 @@ fun AIMarketPulseCard(
             }
             Icon(
                 imageVector = VicuIcons.Action.ChevronRight,
-                contentDescription = resources.getString(R.string.markets_pulse_open_hint),
+                contentDescription = resources.getString(R.string.markets_dynamics_open_hint),
                 tint = colors.textSecondary,
                 modifier = Modifier.size(16.dp),
             )

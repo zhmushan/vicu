@@ -57,21 +57,24 @@ fun AssetPositionSummaryCard(
     resources: Resources,
     modifier: Modifier = Modifier,
     fifoSummary: SymbolFifoSummary? = null,
+    hideAmounts: Boolean = false,
+    onSharePosition: (() -> Unit)? = null,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
+    val maskedAmount = "••••"
 
     val qtyText = position.quantityDecimal?.stripTrailingZeros()?.toPlainString() ?: AppFormatting.PLACEHOLDER
-    val marketVal = AppFormatting.money(position.marketValueDecimal)
-    val avgEntry = AppFormatting.money(position.averageEntryPriceDecimal)
+    val marketVal = if (hideAmounts) maskedAmount else AppFormatting.money(position.marketValueDecimal)
+    val avgEntry = if (hideAmounts) maskedAmount else AppFormatting.money(position.averageEntryPriceDecimal)
     val unrealizedPl = position.unrealizedPlDecimal
     val unrealizedPct = position.unrealizedPlpcDecimal
     val isPlPositive = (unrealizedPl ?: BigDecimal.ZERO) >= BigDecimal.ZERO
     val plColor = if (isPlPositive) colors.positive else colors.negative
-    val plText = if (unrealizedPl != null) {
-        "${AppFormatting.signedMoney(unrealizedPl)} (${AppFormatting.signedPercent(unrealizedPct)})"
-    } else {
-        AppFormatting.PLACEHOLDER
+    val plText = when {
+        unrealizedPl == null -> AppFormatting.PLACEHOLDER
+        hideAmounts -> "$maskedAmount (${AppFormatting.signedPercent(unrealizedPct)})"
+        else -> "${AppFormatting.signedMoney(unrealizedPl)} (${AppFormatting.signedPercent(unrealizedPct)})"
     }
     val intradayPl = position.unrealizedIntradayPl?.let { BigDecimalMath.parseFinite(it) }
     val intradayColor = if ((intradayPl ?: BigDecimal.ZERO) >= BigDecimal.ZERO) colors.positive else colors.negative
@@ -86,11 +89,30 @@ fun AssetPositionSummaryCard(
                 text = resources.getString(R.string.position_detail_your_position),
                 style = typography.sectionHeader,
                 color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
             )
-            VicuStatusBadge(
-                text = "$qtyText ${resources.getString(R.string.asset_detail_l1_shares_unit)}",
-                tint = colors.textSecondary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                VicuStatusBadge(
+                    text = "$qtyText ${resources.getString(R.string.asset_detail_l1_shares_unit)}",
+                    tint = colors.textSecondary,
+                )
+                if (onSharePosition != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onSharePosition),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = VicuIcons.Action.Share,
+                            contentDescription = resources.getString(R.string.asset_position_share_title),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -123,7 +145,7 @@ fun AssetPositionSummaryCard(
             VicuCardDivider()
             VicuMetricRow(
                 label = resources.getString(R.string.position_detail_intraday_pl),
-                value = AppFormatting.signedMoney(intradayPl),
+                value = if (hideAmounts) maskedAmount else AppFormatting.signedMoney(intradayPl),
                 valueColor = intradayColor,
                 isMonospaced = true,
             )
@@ -137,7 +159,7 @@ fun AssetPositionSummaryCard(
             VicuCardDivider()
             VicuMetricRow(
                 label = resources.getString(R.string.android_orders_fifo_cumulative_realized),
-                value = AppFormatting.signedMoney(fifoSummary.totalRealizedPnl),
+                value = if (hideAmounts) maskedAmount else AppFormatting.signedMoney(fifoSummary.totalRealizedPnl),
                 valueColor = realizedTint,
                 isMonospaced = true,
             )

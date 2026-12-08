@@ -53,6 +53,7 @@ import com.zhmushan.vicu.core.model.LocalMarketIntelligenceEngine
 import com.zhmushan.vicu.core.model.ThemeHeat
 import com.zhmushan.vicu.core.model.ThemeMember
 import com.zhmushan.vicu.core.model.ThemeMemberSort
+import com.zhmushan.vicu.core.model.ThemeSharePayloadModel
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
 import com.zhmushan.vicu.feature.intelligence.AIThemeBriefCard
 import java.math.BigDecimal
@@ -76,6 +77,7 @@ fun ThemeDetailScreen(
     onLoadThemeBrief: (String) -> Unit = {},
     onOpenThemeBrief: (String) -> Unit = {},
     onOpenMarketCopilot: () -> Unit = {},
+    onOpenThemeShare: (ThemeSharePayloadModel) -> Unit = {},
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -145,6 +147,33 @@ fun ThemeDetailScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    val shareTheme = detail?.theme ?: fallbackTheme
+                    if (shareTheme != null && (detail != null || activeQuote != null)) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    onOpenThemeShare(
+                                        ThemeSharePayloadModel.create(
+                                            theme = shareTheme,
+                                            quote = activeQuote,
+                                            members = detail?.members.orEmpty(),
+                                            cloudBrief = cloudThemeBrief,
+                                            isChinese = isChineseLocale,
+                                        ),
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = VicuIcons.Action.Share,
+                                contentDescription = resources.getString(R.string.theme_share_title),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
                     VicuStatusBadge(
                         text = when {
                             isDemoMode -> resources.getString(R.string.android_demo_badge)

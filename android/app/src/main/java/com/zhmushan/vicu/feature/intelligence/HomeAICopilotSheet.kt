@@ -118,7 +118,7 @@ fun HomeAICopilotSheet(
     }
 
     VicuActionSheet(
-        title = stringResource(R.string.home_ai_copilot_title),
+        title = stringResource(R.string.assistant_title),
         onDismissRequest = onDismiss,
         closeContentDescription = stringResource(R.string.common_close),
     ) {
@@ -145,7 +145,7 @@ fun HomeAICopilotSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = stringResource(R.string.home_ai_copilot_welcome_title),
+                                text = stringResource(R.string.android_home_copilot_welcome_title),
                                 style = typography.sectionHeader,
                                 color = colors.textPrimary,
                             )
@@ -164,7 +164,7 @@ fun HomeAICopilotSheet(
                     if (messages.isEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = stringResource(R.string.home_ai_copilot_welcome_subtitle),
+                            text = stringResource(R.string.android_home_copilot_welcome_subtitle),
                             style = typography.caption,
                             color = colors.textSecondary,
                         )
@@ -272,7 +272,7 @@ fun HomeAICopilotSheet(
                     onValueChange = { draftQuery = it },
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.home_ai_ask_placeholder),
+                            text = stringResource(R.string.assistant_composer_placeholder),
                             style = typography.caption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

@@ -89,6 +89,8 @@ class VicuMarketIntelligenceClient(
         val components: List<TemperatureComponentDto> = emptyList(),
         val history: List<TemperaturePointDto> = emptyList(),
         val summary: String = "",
+        val generatedAt: String? = null,
+        val slot: String? = null,
     ) {
         fun toDomain(): CloudMarketTemperature {
             val resolvedScore = VicuProtoJson.decodeProtoBigDecimal(score) ?: BigDecimal.ZERO
@@ -104,6 +106,8 @@ class VicuMarketIntelligenceClient(
                 components = components.map { it.toDomain() },
                 history = history.mapNotNull { it.toDomain() }.sortedBy { it.dateIso },
                 summary = summary.trim(),
+                generatedAtIso = generatedAt?.trim()?.takeIf { it.isNotEmpty() },
+                slot = ThemeBriefSlot.parse(slot),
             )
         }
     }

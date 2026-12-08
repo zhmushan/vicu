@@ -75,7 +75,6 @@ import com.zhmushan.vicu.core.model.MarketSessionSnapshot
 import com.zhmushan.vicu.core.model.MarketTemperatureLevel
 import com.zhmushan.vicu.core.model.ThemeQuoteSummary
 import com.zhmushan.vicu.core.network.vicuserver.VicuMarketStreamState
-import com.zhmushan.vicu.feature.intelligence.AIMarketPulseCard
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -99,6 +98,7 @@ fun MarketsScreen(
     isChineseLocale: Boolean = false,
     onOpenMarketPulse: () -> Unit = {},
     onOpenMarketCopilot: () -> Unit = {},
+    onOpenMarketDynamics: () -> Unit = onOpenMarketPulse,
 ) {
     val colors = VicuTheme.colors
     val typography = VicuTheme.typography
@@ -199,14 +199,6 @@ fun MarketsScreen(
                     }
 
                     item {
-                        MarketTemperatureCard(
-                            temperature = markets.temperature,
-                            resources = resources,
-                            onClick = onOpenTemperatureDetail,
-                        )
-                    }
-
-                    item {
                         val pulseSnapshot = remember(
                             themesState.catalog,
                             themesState.quotesBySlug,
@@ -222,13 +214,15 @@ fun MarketsScreen(
                                 isChineseLocale = isChineseLocale,
                             )
                         }
-                        AIMarketPulseCard(
-                            snapshot = pulseSnapshot,
+                        MarketDynamicsCard(
+                            pulse = pulseSnapshot,
                             cloudPulse = markets.pulse,
+                            temperature = markets.temperature,
                             isChineseLocale = isChineseLocale,
                             resources = resources,
-                            onOpenDetail = onOpenMarketPulse,
+                            onSelectTheme = onOpenThemeDetail,
                             onAskCopilot = onOpenMarketCopilot,
+                            onOpenDetail = onOpenMarketDynamics,
                         )
                     }
 
@@ -555,124 +549,6 @@ private fun MarketIndexProxyPanel(
                         maxLines = 1,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MarketTemperatureCard(
-    temperature: CloudMarketTemperature?,
-    resources: Resources,
-    onClick: () -> Unit,
-) {
-    val colors = VicuTheme.colors
-    val typography = VicuTheme.typography
-
-    VicuCard(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = VicuIcons.State.Thermometer,
-                contentDescription = null,
-                tint = colors.brandText,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = resources.getString(R.string.markets_temperature_title),
-                style = typography.sectionHeader,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            if (temperature != null) {
-                VicuStatusBadge(
-                    text = temperatureLevelLabel(temperature.level, resources),
-                    tint = temperatureTint(temperature.level, colors),
-                    showDot = true,
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = VicuIcons.Action.ChevronRight,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-
-        if (temperature == null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = resources.getString(R.string.markets_temperature_unavailable),
-                style = typography.rowMeta,
-                color = colors.textSecondary,
-            )
-        } else {
-            val scoreInt = temperature.score.setScale(0, RoundingMode.HALF_UP).toInt().coerceIn(0, 100)
-            val a11yLabel = resources.getString(R.string.markets_temperature_score_a11y_format, scoreInt)
-            val fraction = temperature.score
-                .divide(BigDecimalMath.ONE_HUNDRED, 4, RoundingMode.HALF_UP)
-                .coerceIn(BigDecimal.ZERO, BigDecimal.ONE)
-                .toFloat()
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.semantics { contentDescription = a11yLabel },
-            ) {
-                Text(
-                    text = temperature.score.setScale(1, RoundingMode.HALF_UP).toPlainString(),
-                    style = typography.heroValue,
-                    color = colors.textPrimary,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                temperature.previousScore?.let { prev ->
-                    val prevInt = prev.setScale(0, RoundingMode.HALF_UP).toInt()
-                    Text(
-                        text = resources.getString(R.string.markets_temperature_previous_format, prevInt),
-                        style = typography.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp),
-            ) {
-                drawRoundRect(
-                    color = colors.chipMutedFill,
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                )
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(colors.textSecondary, colors.warning, colors.positive),
-                    ),
-                    size = Size(size.width * fraction, size.height),
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                )
-                drawCircle(
-                    color = colors.textPrimary,
-                    radius = 5.dp.toPx(),
-                    center = Offset((size.width * fraction).coerceIn(5.dp.toPx(), size.width - 5.dp.toPx()), size.height / 2f),
-                )
-            }
-            if (temperature.summary.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = temperature.summary,
-                    style = typography.rowMeta,
-                    color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

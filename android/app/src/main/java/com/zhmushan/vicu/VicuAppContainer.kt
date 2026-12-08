@@ -53,6 +53,8 @@ import com.zhmushan.vicu.core.storage.cache.OptionDataCacheStore
 import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
 import com.zhmushan.vicu.core.storage.cache.VicuCacheStores
 import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
+import com.zhmushan.vicu.feature.notifications.AndroidOrderNotificationManager
+import com.zhmushan.vicu.feature.share.SharePosterExporter
 
 class VicuAppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -160,6 +162,12 @@ class VicuAppContainer(context: Context) {
     val marketIntelligenceRepository: MarketIntelligenceRepository = MarketIntelligenceRepository(
         marketsGateway = marketsGateway,
     )
+
+    val orderNotificationManager: AndroidOrderNotificationManager = AndroidOrderNotificationManager(appContext)
+
+    fun clearShareCache() {
+        SharePosterExporter.clearCachedPosters(appContext)
+    }
 
     val recentSearchPreferences: RecentSearchPreferences = object : RecentSearchPreferences {
         override fun getRecentSearchSymbols(scopeKey: String): List<String> =

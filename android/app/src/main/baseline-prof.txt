@@ -1,0 +1,62 @@
+# Vicu Android Static Baseline Profile (Phase 3B)
+# Covers cold startup, Home portfolio, Markets / Market Dynamics, Asset Chart,
+# Trade Keypad, Orders, Options Payoff, Share Poster, and Settings paths.
+
+Lcom/zhmushan/vicu/VicuApplication;
+HSPLcom/zhmushan/vicu/VicuApplication;->**(**)**
+Lcom/zhmushan/vicu/MainActivity;
+HSPLcom/zhmushan/vicu/MainActivity;->**(**)**
+Lcom/zhmushan/vicu/VicuAppContainer;
+HSPLcom/zhmushan/vicu/VicuAppContainer;->**(**)**
+Lcom/zhmushan/vicu/VicuAppViewModel;
+HSPLcom/zhmushan/vicu/VicuAppViewModel;->**(**)**
+Lcom/zhmushan/vicu/VicuAppUiState;
+Lcom/zhmushan/vicu/PortfolioUiState;
+Lcom/zhmushan/vicu/MarketsUiState;
+Lcom/zhmushan/vicu/navigation/VicuRootNavHostKt;
+HSPLcom/zhmushan/vicu/navigation/VicuRootNavHostKt;->**(**)**
+
+# Core Home & Markets screens
+Lcom/zhmushan/vicu/feature/home/PortfolioHomeScreenKt;
+HSPLcom/zhmushan/vicu/feature/home/PortfolioHomeScreenKt;->**(**)**
+Lcom/zhmushan/vicu/feature/markets/MarketsScreenKt;
+HSPLcom/zhmushan/vicu/feature/markets/MarketsScreenKt;->**(**)**
+Lcom/zhmushan/vicu/feature/markets/MarketDynamicsCardKt;
+HSPLcom/zhmushan/vicu/feature/markets/MarketDynamicsCardKt;->**(**)**
+Lcom/zhmushan/vicu/feature/markets/MarketDynamicsDetailScreenKt;
+HSPLcom/zhmushan/vicu/feature/markets/MarketDynamicsDetailScreenKt;->**(**)**
+Lcom/zhmushan/vicu/feature/markets/ThemeDetailScreenKt;
+
+# Asset Detail, Financial Charts, Trade Keypad, Orders & Options
+Lcom/zhmushan/vicu/feature/asset/AssetDetailScreenKt;
+Lcom/zhmushan/vicu/feature/asset/AssetDetailHeroAndChartKt;
+Lcom/zhmushan/vicu/feature/asset/AssetDetailPanelsKt;
+Lcom/zhmushan/vicu/feature/asset/store/AssetDetailStore;
+HSPLcom/zhmushan/vicu/feature/asset/store/AssetDetailStore;->**(**)**
+Lcom/zhmushan/vicu/core/charts/ui/FinancialChartViewKt;
+HSPLcom/zhmushan/vicu/core/charts/engine/FinancialChartDownsampler;->**(**)**
+Lcom/zhmushan/vicu/feature/trade/TradeScreenKt;
+Lcom/zhmushan/vicu/feature/trade/TradeStore;
+Lcom/zhmushan/vicu/feature/orders/OrdersScreenKt;
+Lcom/zhmushan/vicu/feature/orders/OrderDetailScreenKt;
+Lcom/zhmushan/vicu/feature/options/AssetOptionsScreenKt;
+Lcom/zhmushan/vicu/feature/options/OptionDetailScreenKt;
+
+# Phase 3B: Offscreen Share Posters, Ongoing Notifications & Settings
+Lcom/zhmushan/vicu/feature/share/SharePosterRenderer;
+HSPLcom/zhmushan/vicu/feature/share/SharePosterRenderer;->**(**)**
+Lcom/zhmushan/vicu/feature/share/SharePosterSheetKt;
+Lcom/zhmushan/vicu/feature/notifications/AndroidOrderNotificationManager;
+HSPLcom/zhmushan/vicu/feature/notifications/AndroidOrderNotificationManager;->**(**)**
+Lcom/zhmushan/vicu/feature/notifications/NotificationSettingsScreenKt;
+Lcom/zhmushan/vicu/feature/more/MoreSettingsScreenKt;
+
+# Core Domain, Formatting & Design System
+Lcom/zhmushan/vicu/core/model/AppFormatting;
+HSPLcom/zhmushan/vicu/core/model/AppFormatting;->**(**)**
+Lcom/zhmushan/vicu/core/model/FifoPerformanceEngine;
+HSPLcom/zhmushan/vicu/core/model/FifoPerformanceEngine;->**(**)**
+Lcom/zhmushan/vicu/core/model/LiveActivityPolicy;
+Lcom/zhmushan/vicu/core/model/NotificationPolicy;
+Lcom/zhmushan/vicu/core/designsystem/VicuThemeKt;
+Lcom/zhmushan/vicu/core/designsystem/VicuControlsKt;

@@ -192,6 +192,7 @@ object AppFormatting {
 
     /**
      * Formats a fractional ratio (e.g. `0.0146` -> `"1.46%"`).
+     * Collapses values that round to zero at [fractionLength] so `-0.00%` never appears.
      */
     fun percent(
         fraction: BigDecimal?,
@@ -199,10 +200,10 @@ object AppFormatting {
         placeholder: String = PLACEHOLDER,
     ): String {
         fraction ?: return placeholder
-        val normalized = if (fraction.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else fraction
-        val pct = normalized.multiply(HUNDRED).setScale(fractionLength, RoundingMode.HALF_UP)
-        val sign = if (pct < BigDecimal.ZERO) "-" else ""
-        val formatted = formatDigits(pct.abs(), minFraction = fractionLength, maxFraction = fractionLength)
+        val pct = fraction.multiply(HUNDRED).setScale(fractionLength, RoundingMode.HALF_UP)
+        val normalized = if (pct.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO.setScale(fractionLength) else pct
+        val sign = if (normalized < BigDecimal.ZERO) "-" else ""
+        val formatted = formatDigits(normalized.abs(), minFraction = fractionLength, maxFraction = fractionLength)
         return "$sign$formatted%"
     }
 
@@ -218,9 +219,10 @@ object AppFormatting {
         placeholder: String = PLACEHOLDER,
     ): String {
         fraction ?: return placeholder
-        val normalized = if (fraction.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else fraction
+        val pct = fraction.multiply(HUNDRED).setScale(fractionLength, RoundingMode.HALF_UP)
+        val normalized = if (pct.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO.setScale(fractionLength) else pct
         val sign = if (normalized >= BigDecimal.ZERO) "+" else ""
-        return "$sign${percent(normalized, fractionLength, placeholder)}"
+        return "$sign${percent(fraction, fractionLength, placeholder)}"
     }
 
     /**

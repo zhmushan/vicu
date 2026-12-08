@@ -150,7 +150,7 @@
     <string name="android_more_sign_out_scope_cache">Room WAL 组合缓存</string>
     <string name="android_more_sign_out_scope_action_wipe">立即清除</string>
     <string name="android_more_sign_out_confirm_cta">登出并擦除设备密钥</string>
-    <string name="android_app_version_phase2a">0.6.0-phase3a</string>
+    <string name="android_app_version_phase2a">0.7.0-phase3b</string>
 
     <!-- Phase 3A: 期权链、详情、下单与 FIFO -->
     <string name="android_options_all_types">全部</string>
@@ -198,4 +198,58 @@
     <string name="android_ai_copilot_open_destination">前往 %1$s</string>
     <string name="android_ai_brief_updated_unknown">已更新</string>
     <string name="android_ai_sources_open_hint">在浏览器中打开原文</string>
+
+    <!-- Phase 3B: 离屏分享海报、锁屏常驻订单通知、设置与合规声明 -->
+    <string name="android_share_amounts_hidden_badge">已隐藏金额</string>
+    <string name="android_share_hide_amounts_subtitle">隐藏具体金额，仅展示收益率</string>
+    <string name="android_share_return_column">收益率</string>
+
+    <string name="android_home_copilot_welcome_title">Vicu 组合助手</string>
+    <string name="android_home_copilot_welcome_subtitle">可随时询问持仓集中度、未实现盈亏、购买力与挂单详情。</string>
+    <string name="android_markets_copilot_welcome_title">Vicu 市场助手</string>
+    <string name="android_markets_copilot_welcome_subtitle">可随时询问板块轮动、热门主题领涨与资金流向。</string>
+
+    <string name="android_notifications_permission_denied">系统通知权限已在 Android 设置中关闭。</string>
+    <string name="android_notifications_channel_ongoing_name">锁屏订单实时进度</string>
+    <string name="android_notifications_channel_ongoing_desc">静音实时展示委托中订单的锁屏进度卡片。</string>
+    <string name="android_notifications_channel_alerts_name">订单成交与账户提醒</string>
+    <string name="android_notifications_channel_alerts_desc">订单成交、撤单、拒单与账户资金变动通知。</string>
+    <string name="android_notifications_send_test">发送测试通知</string>
+    <string name="android_notifications_test_sent">已触发测试通知（若未弹出请检查系统通知权限）。</string>
+    <string name="android_notifications_test_permission_missing">未授予通知权限——请前往系统设置开启通知。</string>
+    <string name="android_notifications_test_title">AAPL 限价买入 · 已成交</string>
+    <string name="android_notifications_test_body">10 股成交均价 $224.50 — 点击查看订单详情</string>
+    <string name="android_notifications_preview_submitted_title">TSLA 限价买入已委托</string>
+    <string name="android_notifications_preview_submitted_body">5 股 · 限价 $248.00 · 当日有效</string>
+    <string name="android_notifications_preview_filled_title">NVDA 市价买入已成交</string>
+    <string name="android_notifications_preview_filled_body">12 股成交均价 $136.40</string>
+    <string name="android_notifications_preview_activity_title">现金股息到账</string>
+    <string name="android_notifications_preview_activity_body">MSFT 股息 +$42.80 已结算</string>
+
+    <string name="android_live_activity_android_footer">开启后，Android 将通过静音常驻通知在锁屏与状态栏实时展示委托中订单；成交、撤单或拒单后将自动更新状态或清除常驻条。</string>
+    <string name="android_live_activity_system_disabled">系统通知总开关未开启，锁屏实时订单通知暂不可用。</string>
+    <string name="android_live_activity_preview_order_title">锁屏订单卡片示例</string>
+    <string name="android_live_activity_preview_session_title">交易时段卡片示例</string>
+    <string name="android_live_activity_preview_filled_progress_format">已成交 %1$s / %2$s 股</string>
+
+    <string name="android_settings_hide_amounts_title">隐藏金额</string>
+    <string name="android_settings_hide_amounts_footer">隐藏首页资产金额与分享海报中的美元数值，仅保留百分比收益。</string>
+    <string name="android_settings_privacy_section">隐私与显示</string>
+    <string name="android_settings_notifications_live_hint">锁屏订单实时通知与提醒</string>
+
+    <string name="android_more_cache_section">本地存储与缓存</string>
+    <string name="android_more_cache_clear_title">清理本地缓存</string>
+    <string name="android_more_cache_clear_subtitle">清理本地行情、市场简报、自选缓存及临时分享海报文件</string>
+    <string name="android_more_cache_clear_confirm_title">确认清理本地缓存？</string>
+    <string name="android_more_cache_clear_confirm_message">将清理本地 Room 缓存快照与临时分享图片，不会影响当前已连接账户、API 密钥或 P-256 硬件签名密钥。</string>
+    <string name="android_more_cache_clear_confirm_cta">立即清理</string>
+    <string name="android_more_cache_cleared_toast">本地缓存已清理</string>
+
+    <string name="android_more_upstream_section">上游同步状态与授权边界</string>
+    <string name="android_more_upstream_repo_label">上游参考仓库</string>
+    <string name="android_more_upstream_repo_value">starriv/vicu</string>
+    <string name="android_more_upstream_commit_label">已同步提交</string>
+    <string name="android_more_upstream_branch_label">追踪分支</string>
+    <string name="android_more_license_notice_title">上游开源协议边界说明</string>
+    <string name="android_more_license_notice_body">上游仓库 starriv/vicu 当前未附带任何开源 LICENSE 文件（默认保留所有权利）。Android 端代码严格隔离在 android/ 目录内，严禁反向改动上游源码，对外分发前需先取得明确授权。</string>
 </resources>

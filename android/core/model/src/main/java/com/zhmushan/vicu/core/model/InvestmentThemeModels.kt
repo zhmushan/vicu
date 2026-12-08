@@ -29,6 +29,7 @@ data class ThemeQuoteSummary(
     val quotedCount: Int = 0,
     val session: MarketSessionKind? = null,
     val asOfIso: String? = null,
+    val sessionDateIso: String? = null,
 ) {
     val breadthRatio: BigDecimal?
         get() = if (total > 0) {
@@ -437,6 +438,8 @@ data class CloudMarketTemperature(
     val components: List<MarketTemperatureComponent> = emptyList(),
     val history: List<MarketTemperaturePoint> = emptyList(),
     val summary: String = "",
+    val generatedAtIso: String? = null,
+    val slot: ThemeBriefSlot? = null,
 ) {
     val validHistory: List<MarketTemperaturePoint>
         get() = history.mapNotNull { pt ->

@@ -63,6 +63,22 @@
     <string name="android_asset_phase2b_title">Compose Canvas 行情图表与交易 · Phase 2B</string>
     <string name="android_asset_phase2b_body">交互式分时/K 线画布、十字光标手势仲裁、下单键盘与 FIFO 盈亏将于 Phase 2B–2C 上线。</string>
     <string name="android_asset_favorite_label">自选</string>
+    <string name="android_asset_level1_title">盘口买卖报价 (L1)</string>
+    <string name="android_asset_stats_title">核心指标与估值</string>
+    <string name="android_asset_prev_close">昨收</string>
+    <string name="android_asset_52w_range">52 周区间</string>
+    <string name="android_asset_headquarters">总部</string>
+    <string name="android_asset_employees">员工规模</string>
+    <string name="android_asset_phase3a_badge">Phase 3A</string>
+    <string name="android_asset_insight_phase3a_body">流式 AI 驱动因子、关键点位与机构资金流简报将在 Phase 3A 接入。</string>
+    <string name="android_asset_open_in_browser">查看原文</string>
+    <string name="android_asset_load_more">加载更多</string>
+    <string name="android_asset_all_time_range">全部周期</string>
+    <string name="android_trade_ticket_phase2c_title">交易下单页 · Phase 2C</string>
+    <string name="android_trade_ticket_phase2c_body">零卡顿定制数字键盘、现金优先股数/金额下单、限价与延长时段 ±3% 保护价将在 Phase 2C 上线。</string>
+    <string name="android_trade_ticket_last_price">最新价</string>
+    <string name="android_trade_ticket_position">当前持仓</string>
+    <string name="android_trade_ticket_buying_power">可用购买力</string>
 
     <string name="android_orders_phase2_title">委托订单与交易 · Phase 2C 接入</string>
     <string name="android_orders_phase2_body">现金优先 OrderDraft 校验与 VICU-SIG-V1 交易 RPC 已在核心底座就绪，交互式下单与撤改单将于 Phase 2C 开放。</string>
@@ -86,5 +102,5 @@
     <string name="android_more_sign_out_scope_cache">Room WAL 组合缓存</string>
     <string name="android_more_sign_out_scope_action_wipe">立即清除</string>
     <string name="android_more_sign_out_confirm_cta">登出并擦除设备密钥</string>
-    <string name="android_app_version_phase2a">0.3.0-phase2a</string>
+    <string name="android_app_version_phase2a">0.4.0-phase2b</string>
 </resources>

@@ -97,4 +97,17 @@ class VicuThemeTokensTest {
         assertNotEquals(VicuIcons.Action.Eye, VicuIcons.Action.EyeOff)
         assertNotEquals(VicuIcons.State.Empty, VicuIcons.State.Error)
     }
+
+    @Test
+    fun `light mode glass spec uses stronger protective scrim than dark mode while staying translucent`() {
+        val light = VicuGlassSurfaceSpec.forTheme(isDark = false)
+        val dark = VicuGlassSurfaceSpec.forTheme(isDark = true)
+
+        assertTrue(light.overlayScrim.alpha > dark.overlayScrim.alpha)
+        assertTrue(light.tintColor.alpha > dark.tintColor.alpha)
+        assertTrue(light.overlayScrim.alpha in 0.40f..0.80f)
+        assertTrue(light.tintColor.alpha in 0.60f..0.89f)
+        assertTrue(light.backgroundColor.alpha in 0.75f..0.92f)
+        assertTrue(light.fallbackFill.alpha >= 0.94f)
+    }
 }

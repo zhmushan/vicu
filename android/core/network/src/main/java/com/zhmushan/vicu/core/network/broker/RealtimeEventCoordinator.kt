@@ -3,6 +3,8 @@ package com.zhmushan.vicu.core.network.broker
 import com.zhmushan.vicu.core.model.ActiveAccountContext
 import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
 import com.zhmushan.vicu.core.model.AlpacaRealtimeChannel
+import com.zhmushan.vicu.core.model.AssetRealtimeConnectionStatus
+import com.zhmushan.vicu.core.model.AssetRealtimeEvent
 import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.ThemeDetailFrame
 import com.zhmushan.vicu.core.model.ThemeQuotesFrame
@@ -33,6 +35,12 @@ class RealtimeEventCoordinator(
 
     val themeDetailFrames: SharedFlow<ThemeDetailFrame>
         get() = vicuMarketStream.themeDetailFrames
+
+    val alpacaConnectionStatus: StateFlow<AssetRealtimeConnectionStatus>
+        get() = alpacaStockStream.status
+
+    val alpacaEvents: SharedFlow<AssetRealtimeEvent>
+        get() = alpacaStockStream.events
 
     fun setForegroundActive(active: Boolean) {
         vicuMarketStream.setForegroundActive(active)
@@ -95,6 +103,8 @@ class RealtimeEventCoordinator(
                 AlpacaRealtimeChannel.Trades,
                 AlpacaRealtimeChannel.Quotes,
                 AlpacaRealtimeChannel.MinuteBars,
+                AlpacaRealtimeChannel.UpdatedBars,
+                AlpacaRealtimeChannel.DailyBars,
                 AlpacaRealtimeChannel.Statuses,
             ),
         )
@@ -107,6 +117,8 @@ class RealtimeEventCoordinator(
                 AlpacaRealtimeChannel.Trades,
                 AlpacaRealtimeChannel.Quotes,
                 AlpacaRealtimeChannel.MinuteBars,
+                AlpacaRealtimeChannel.UpdatedBars,
+                AlpacaRealtimeChannel.DailyBars,
                 AlpacaRealtimeChannel.Statuses,
             ),
         )

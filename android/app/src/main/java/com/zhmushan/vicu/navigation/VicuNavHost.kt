@@ -18,9 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +53,9 @@ import com.zhmushan.vicu.core.designsystem.VicuGlassPillBar
 import com.zhmushan.vicu.core.designsystem.VicuIcons
 import com.zhmushan.vicu.core.designsystem.VicuTheme
 import com.zhmushan.vicu.core.designsystem.rememberVicuGlassSupported
-import com.zhmushan.vicu.feature.asset.AssetDetailPlaceholderScreen
+import com.zhmushan.vicu.core.model.BigDecimalMath
+import com.zhmushan.vicu.feature.asset.AssetDetailScreen
+import com.zhmushan.vicu.feature.asset.TradeTicketPlaceholderScreen
 import com.zhmushan.vicu.feature.home.AccountActivityScreen
 import com.zhmushan.vicu.feature.home.AccountDetailScreen
 import com.zhmushan.vicu.feature.home.PortfolioHomeScreen
@@ -79,11 +83,16 @@ object VicuRoutes {
     const val SEARCH = "search"
     const val WATCHLISTS = "watchlists"
     const val ASSET_DETAIL = "asset/{symbol}"
+    const val TRADE_TICKET = "trade/{symbol}/{side}?price={price}"
     const val ORDERS = "orders"
     const val MORE = "more"
 
     fun themeDetailRoute(slug: String): String = "themes/${Uri.encode(slug)}"
     fun assetDetailRoute(symbol: String): String = "asset/${Uri.encode(symbol.trim().uppercase())}"
+    fun tradeTicketRoute(symbol: String, side: String, price: String? = null): String {
+        val base = "trade/${Uri.encode(symbol.trim().uppercase())}/${Uri.encode(side.lowercase())}"
+        return if (!price.isNullOrBlank()) "$base?price=${Uri.encode(price)}" else base
+    }
 }
 
 enum class VicuTabItem(
@@ -329,15 +338,76 @@ fun VicuRootNavHost(
                 arguments = listOf(navArgument("symbol") { type = NavType.StringType }),
             ) { entry ->
                 val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
-                val quote = uiState.markets.liveQuotesBySymbol[rawSym] ?: watchlistsState.quotesBySymbol[rawSym]
                 val position = uiState.portfolio.positions.firstOrNull { it.symbol.equals(rawSym, ignoreCase = true) }
-                AssetDetailPlaceholderScreen(
-                    symbol = rawSym,
-                    quote = quote,
-                    position = position,
+                val isChineseLocale = remember(uiState.appLanguage, resources.configuration) {
+                    val tag = uiState.appLanguage.languageTag
+                        ?: resources.configuration.locales[0]?.toLanguageTag()
+                        ?: "en"
+                    tag.startsWith("zh", ignoreCase = true)
+                }
+                val assetScope = rememberCoroutineScope()
+                val store = remember(rawSym, uiState.isDemoMode, uiState.activeAccountContext, isChineseLocale) {
+                    viewModel.createAssetDetailStore(
+                        symbol = rawSym,
+                        scope = assetScope,
+                        isChineseLocale = isChineseLocale,
+                    )
+                }
+                LaunchedEffect(store) {
+                    store.loadInitial()
+                }
+                LaunchedEffect(store, position) {
+                    store.updatePosition(position)
+                }
+                DisposableEffect(rawSym, uiState.isDemoMode, uiState.activeAccountContext) {
+                    viewModel.subscribeAssetDetailStream(rawSym)
+                    onDispose {
+                        viewModel.unsubscribeAssetDetailStream(rawSym)
+                    }
+                }
+                AssetDetailScreen(
+                    store = store,
                     isFavorite = rawSym in watchlistsState.favoriteSymbols,
+                    isChineseLocale = isChineseLocale,
                     resources = resources,
                     onToggleFavorite = { viewModel.toggleFavoriteSymbol(rawSym) },
+                    onBack = { navController.popBackStack() },
+                    onOpenTrade = { sym, side, lastPrice ->
+                        navController.navigate(
+                            VicuRoutes.tradeTicketRoute(sym, side, lastPrice?.stripTrailingZeros()?.toPlainString()),
+                        )
+                    },
+                )
+            }
+
+            composable(
+                route = VicuRoutes.TRADE_TICKET,
+                arguments = listOf(
+                    navArgument("symbol") { type = NavType.StringType },
+                    navArgument("side") { type = NavType.StringType },
+                    navArgument("price") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val rawSym = Uri.decode(entry.arguments?.getString("symbol").orEmpty()).uppercase()
+                val rawSide = Uri.decode(entry.arguments?.getString("side").orEmpty()).lowercase()
+                val rawPrice = entry.arguments?.getString("price")?.let(Uri::decode)
+                val position = uiState.portfolio.positions.firstOrNull { it.symbol.equals(rawSym, ignoreCase = true) }
+                val liveQuote = uiState.markets.liveQuotesBySymbol[rawSym] ?: watchlistsState.quotesBySymbol[rawSym]
+                val lastPrice = rawPrice?.let { BigDecimalMath.parseFinite(it) }
+                    ?: liveQuote?.effectivePrice
+                    ?: liveQuote?.lastDone
+                    ?: position?.currentPriceDecimal
+                TradeTicketPlaceholderScreen(
+                    symbol = rawSym,
+                    side = rawSide,
+                    lastPrice = lastPrice,
+                    account = uiState.portfolio.account,
+                    position = position,
+                    resources = resources,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -373,7 +443,8 @@ fun VicuRootNavHost(
                 VicuTabItem.entries.forEach { tab ->
                     val isSelected = backStackEntry?.destination?.hierarchy?.any { it.route == tab.route } == true
                     val label = resources.getString(tab.titleRes)
-                    val fg = if (isSelected) colors.actionPrimaryForeground else colors.textSecondary
+                    val unselectedFg = if (colors.isDark) colors.textSecondary else colors.textPrimary.copy(alpha = 0.72f)
+                    val fg = if (isSelected) colors.actionPrimaryForeground else unselectedFg
                     val bg = if (isSelected) colors.actionPrimary else Color.Transparent
 
                     Row(

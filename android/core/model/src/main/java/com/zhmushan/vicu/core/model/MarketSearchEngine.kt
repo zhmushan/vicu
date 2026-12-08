@@ -92,7 +92,35 @@ data class CompanyBrief(
     val website: String? = null,
     val country: String? = null,
     val isEtf: Boolean = false,
-)
+    val nameEn: String? = null,
+    val nameZh: String? = null,
+    val tagline: String? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val marketCap: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val peRatio: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val pbRatio: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val dividendYieldPercent: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val week52High: BigDecimal? = null,
+    @Serializable(with = NullableBigDecimalSerializer::class)
+    val week52Low: BigDecimal? = null,
+    val employees: Long? = null,
+    val headquarters: String? = null,
+) {
+    fun resolvedDisplayName(isChineseLocale: Boolean): String =
+        if (isChineseLocale) {
+            nameZh?.takeIf { it.isNotBlank() }
+                ?: nameEn?.takeIf { it.isNotBlank() }
+                ?: name
+        } else {
+            nameEn?.takeIf { it.isNotBlank() }
+                ?: nameZh?.takeIf { it.isNotBlank() }
+                ?: name
+        }
+}
 
 /**
  * Local constant-time symbol & prefix/word search index mirroring iOS `MarketSearchEngine`.

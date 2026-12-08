@@ -84,6 +84,7 @@ object VicuApiPaths {
     object Market {
         const val GET_QUOTES = "vicu.app.v1.MarketService/GetQuotes"
         const val GET_DEPTH = "vicu.app.v1.MarketService/GetDepth"
+        const val GET_CANDLESTICKS = "vicu.app.v1.MarketService/GetCandlesticks"
         const val QUOTES_WEBSOCKET = "ws/v1/market/quotes"
     }
 
@@ -125,8 +126,13 @@ object VicuApiPaths {
     }
 
     object AlpacaMarketData {
+        const val STOCK_BARS = "v2/stocks/bars"
         const val STOCK_SNAPSHOTS = "v2/stocks/snapshots"
         const val STOCK_LATEST_BARS = "v2/stocks/bars/latest"
+        const val STOCK_LATEST_QUOTES = "v2/stocks/quotes/latest"
+        const val STOCK_LATEST_TRADES = "v2/stocks/trades/latest"
+        const val STOCK_QUOTES = "v2/stocks/quotes"
+        const val NEWS = "v1beta1/news"
         const val MOST_ACTIVE_STOCKS = "v1beta1/screener/stocks/most-actives"
         const val TOP_MARKET_MOVERS = "v1beta1/screener/stocks/movers"
     }

@@ -16,6 +16,7 @@ import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
 import com.zhmushan.vicu.core.model.AppAppearanceMode
 import com.zhmushan.vicu.core.model.AppLanguage
+import com.zhmushan.vicu.core.model.BrokerExecutionRoute
 import com.zhmushan.vicu.core.model.BrokerMarketSchedule
 import com.zhmushan.vicu.core.model.CloudMarketPulse
 import com.zhmushan.vicu.core.model.CloudMarketTemperature
@@ -35,6 +36,7 @@ import com.zhmushan.vicu.core.model.WatchlistSortOrder
 import com.zhmushan.vicu.core.network.alpaca.AlpacaService
 import com.zhmushan.vicu.core.network.auth.AlpacaOAuthCallbackParser
 import com.zhmushan.vicu.core.network.auth.AlpacaOAuthWebResult
+import com.zhmushan.vicu.core.network.broker.AssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.BrokerGateway
 import com.zhmushan.vicu.core.network.broker.MarketsGateway
 import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
@@ -50,7 +52,11 @@ import com.zhmushan.vicu.core.storage.VicuSessionStore
 import com.zhmushan.vicu.core.storage.cache.MarketCacheStore
 import com.zhmushan.vicu.core.storage.cache.PortfolioCacheStore
 import com.zhmushan.vicu.core.storage.cache.WatchlistCacheStore
+import com.zhmushan.vicu.feature.asset.store.AssetDetailStore
+import com.zhmushan.vicu.feature.asset.store.DemoAssetDetailDataSource
+import com.zhmushan.vicu.feature.asset.store.LiveAssetDetailDataSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -165,6 +171,7 @@ class VicuAppViewModel(
     private val brokerGateway: BrokerGateway,
     private val marketsGateway: MarketsGateway,
     private val watchlistsGateway: WatchlistsGateway,
+    private val assetDetailGateway: AssetDetailGateway,
     private val realtimeCoordinator: RealtimeEventCoordinator,
     recentSearchPreferences: RecentSearchPreferences,
     watchlistPreferences: WatchlistPreferences,
@@ -1237,6 +1244,63 @@ class VicuAppViewModel(
         }
     }
 
+    fun createAssetDetailStore(
+        symbol: String,
+        scope: CoroutineScope,
+        isChineseLocale: Boolean = false,
+    ): AssetDetailStore {
+        val normalized = symbol.trim().uppercase()
+        val state = _uiState.value
+        val initialQuote = state.markets.liveQuotesBySymbol[normalized]
+            ?: watchlistsState.value.quotesBySymbol[normalized]
+        val initialPosition = state.portfolio.positions.firstOrNull {
+            it.symbol.equals(normalized, ignoreCase = true)
+        }
+        val ctx = state.activeAccountContext
+        val dataSource = if (state.isDemoMode || ctx == null) {
+            DemoAssetDetailDataSource(isChineseLocale = { isChineseLocale })
+        } else {
+            LiveAssetDetailDataSource(
+                gateway = assetDetailGateway,
+                context = ctx,
+                isChineseLocale = { isChineseLocale },
+            )
+        }
+        return AssetDetailStore(
+            rawSymbol = normalized,
+            dataSource = dataSource,
+            scope = scope,
+            initialQuote = initialQuote,
+            initialPosition = initialPosition,
+            alpacaStreamEvents = realtimeCoordinator.alpacaEvents,
+            vicuStreamQuotes = realtimeCoordinator.quoteUpdates,
+        )
+    }
+
+    fun subscribeAssetDetailStream(symbol: String) {
+        val state = _uiState.value
+        if (state.isDemoMode) return
+        val ctx = state.activeAccountContext ?: return
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return
+        when (ctx.route) {
+            is BrokerExecutionRoute.VicuManaged -> realtimeCoordinator.subscribeQuoteSymbols(listOf(normalized))
+            is BrokerExecutionRoute.Direct -> realtimeCoordinator.subscribeDirectAsset(normalized)
+        }
+    }
+
+    fun unsubscribeAssetDetailStream(symbol: String) {
+        val state = _uiState.value
+        if (state.isDemoMode) return
+        val ctx = state.activeAccountContext ?: return
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return
+        when (ctx.route) {
+            is BrokerExecutionRoute.VicuManaged -> realtimeCoordinator.unsubscribeQuoteSymbols(listOf(normalized))
+            is BrokerExecutionRoute.Direct -> realtimeCoordinator.unsubscribeDirectAsset(normalized)
+        }
+    }
+
     fun signOutAndClearKeys(onComplete: () -> Unit = {}) {
         if (_uiState.value.isSigningOut) return
         _uiState.update { it.copy(isSigningOut = true) }
@@ -1300,6 +1364,7 @@ class VicuAppViewModel(
                 brokerGateway = container.brokerGateway,
                 marketsGateway = container.marketsGateway,
                 watchlistsGateway = container.watchlistsGateway,
+                assetDetailGateway = container.assetDetailGateway,
                 realtimeCoordinator = container.realtimeCoordinator,
                 recentSearchPreferences = container.recentSearchPreferences,
                 watchlistPreferences = container.watchlistPreferences,

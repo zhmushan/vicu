@@ -63,6 +63,22 @@
     <string name="android_asset_phase2b_title">Compose Canvas Chart &amp; Trade Ticket · Phase 2B</string>
     <string name="android_asset_phase2b_body">Interactive candlestick/line chart, gesture crosshair scrubbing, order ticket, and FIFO P&amp;L arrive in Phase 2B–2C.</string>
     <string name="android_asset_favorite_label">Favorites</string>
+    <string name="android_asset_level1_title">Order Book (Level 1)</string>
+    <string name="android_asset_stats_title">Key Statistics &amp; Valuation</string>
+    <string name="android_asset_prev_close">Prev Close</string>
+    <string name="android_asset_52w_range">52W Range</string>
+    <string name="android_asset_headquarters">Headquarters</string>
+    <string name="android_asset_employees">Employees</string>
+    <string name="android_asset_phase3a_badge">Phase 3A</string>
+    <string name="android_asset_insight_phase3a_body">Streaming AI drivers, key levels &amp; institutional capital-flow briefing arrive in Phase 3A.</string>
+    <string name="android_asset_open_in_browser">Open Article</string>
+    <string name="android_asset_load_more">Load More</string>
+    <string name="android_asset_all_time_range">All Time</string>
+    <string name="android_trade_ticket_phase2c_title">Order Ticket · Phase 2C</string>
+    <string name="android_trade_ticket_phase2c_body">Cash-first share/notional sizing, zero-re-render trade keypad, Limit/Extended Hours ±3% collar &amp; live execution arrive in Phase 2C.</string>
+    <string name="android_trade_ticket_last_price">Last Price</string>
+    <string name="android_trade_ticket_position">Current Position</string>
+    <string name="android_trade_ticket_buying_power">Buying Power</string>
 
     <string name="android_orders_phase2_title">Order Book &amp; Execution · Phase 2C</string>
     <string name="android_orders_phase2_body">OrderDraft cash-first validation and VICU-SIG-V1 trading RPCs are wired in :core:model &amp; :core:network. Interactive ticket &amp; order management arrive in Phase 2C.</string>
@@ -86,5 +102,5 @@
     <string name="android_more_sign_out_scope_cache">Room WAL Portfolio Cache</string>
     <string name="android_more_sign_out_scope_action_wipe">Wipe Immediately</string>
     <string name="android_more_sign_out_confirm_cta">Sign Out &amp; Wipe Device</string>
-    <string name="android_app_version_phase2a">0.3.0-phase2a</string>
+    <string name="android_app_version_phase2a">0.4.0-phase2b</string>
 </resources>

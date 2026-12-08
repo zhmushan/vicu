@@ -2,6 +2,7 @@ package com.zhmushan.vicu.core.designsystem
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.composables.icons.lucide.Activity
+import com.composables.icons.lucide.ArrowDownRight
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.ArrowUpDown
 import com.composables.icons.lucide.ArrowUpRight
@@ -11,6 +12,7 @@ import com.composables.icons.lucide.Building2
 import com.composables.icons.lucide.ChartBar
 import com.composables.icons.lucide.ChartCandlestick
 import com.composables.icons.lucide.ChartLine
+import com.composables.icons.lucide.ChartSpline
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronLeft
@@ -32,6 +34,7 @@ import com.composables.icons.lucide.Flame
 import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.GripVertical
 import com.composables.icons.lucide.Heart
+import com.composables.icons.lucide.History
 import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Inbox
 import com.composables.icons.lucide.Info
@@ -45,12 +48,14 @@ import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.Moon
+import com.composables.icons.lucide.Newspaper
 import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.ReceiptText
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.ShieldAlert
 import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.SlidersHorizontal
@@ -60,6 +65,7 @@ import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.SunMoon
 import com.composables.icons.lucide.Thermometer
 import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.TrendingDown
 import com.composables.icons.lucide.TrendingUp
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.User
@@ -121,6 +127,11 @@ object VicuIcons {
         val DragHandle: ImageVector = Lucide.GripVertical
         val Heart: ImageVector = Lucide.Heart
         val Star: ImageVector = Lucide.Star
+        val Share: ImageVector = Lucide.Share2
+        val History: ImageVector = Lucide.History
+        val Newspaper: ImageVector = Lucide.Newspaper
+        val ArrowUpRight: ImageVector = Lucide.ArrowUpRight
+        val ArrowDownRight: ImageVector = Lucide.ArrowDownRight
     }
 
     object Settings {
@@ -141,6 +152,8 @@ object VicuIcons {
         val Empty: ImageVector = Lucide.Inbox
         val Sparkles: ImageVector = Lucide.Sparkles
         val TrendingUp: ImageVector = Lucide.TrendingUp
+        val TrendingDown: ImageVector = Lucide.TrendingDown
+        val LineChart: ImageVector = Lucide.ChartSpline
         val Candlestick: ImageVector = Lucide.ChartCandlestick
         val ChartBar: ImageVector = Lucide.ChartBar
         val Clock: ImageVector = Lucide.Clock

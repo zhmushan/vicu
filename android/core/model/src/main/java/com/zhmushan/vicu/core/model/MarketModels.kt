@@ -12,6 +12,7 @@ enum class AlpacaMarketDataFeed(
     DELAYED_SIP("delayed_sip", "v2/delayed_sip"),
     BOATS("boats", "v1beta1/boats"),
     OVERNIGHT("overnight", "v1beta1/overnight"),
+    VICU_SERVER("vicu_server", "v2/iex"),
     ;
 
     val isOvernightFeed: Boolean
@@ -68,7 +69,16 @@ data class AlpacaStockQuote(
     val bidSize: BigDecimal? = null,
     val conditions: List<String> = emptyList(),
     val tape: String? = null,
-)
+) {
+    val spread: BigDecimal?
+        get() {
+            val bid = bidPrice ?: return null
+            val ask = askPrice ?: return null
+            if (bid <= BigDecimal.ZERO || ask <= BigDecimal.ZERO) return null
+            val diff = ask.subtract(bid)
+            return if (diff < BigDecimal.ZERO) BigDecimal.ZERO else diff
+        }
+}
 
 @Serializable
 data class AlpacaStockSnapshot(

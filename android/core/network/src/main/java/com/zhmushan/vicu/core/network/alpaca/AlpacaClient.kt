@@ -9,9 +9,13 @@ import com.zhmushan.vicu.core.model.AlpacaClock
 import com.zhmushan.vicu.core.model.AlpacaCredentials
 import com.zhmushan.vicu.core.model.AlpacaMarketBar
 import com.zhmushan.vicu.core.model.AlpacaMarketDataFeed
+import com.zhmushan.vicu.core.model.AlpacaNewsArticle
+import com.zhmushan.vicu.core.model.AlpacaNewsPage
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaPosition
+import com.zhmushan.vicu.core.model.AlpacaSortDirection
 import com.zhmushan.vicu.core.model.AlpacaStockQuote
+import com.zhmushan.vicu.core.model.AlpacaStockQuotesPage
 import com.zhmushan.vicu.core.model.AlpacaStockSnapshot
 import com.zhmushan.vicu.core.model.AlpacaStockTrade
 import com.zhmushan.vicu.core.model.AlpacaWatchlist
@@ -51,8 +55,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.OkHttpClient
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -92,6 +99,55 @@ interface AlpacaService {
         feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
         credentials: AlpacaCredentials,
     ): Map<String, AlpacaStockSnapshot>
+    suspend fun fetchStockBars(
+        symbol: String,
+        timeframe: String,
+        startIso: String? = null,
+        endIso: String? = null,
+        limit: Int = 1000,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        adjustment: String = "raw",
+        sort: AlpacaSortDirection = AlpacaSortDirection.ASC,
+        credentials: AlpacaCredentials,
+    ): List<AlpacaMarketBar> = emptyList()
+    suspend fun fetchLatestStockBar(
+        symbol: String,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): AlpacaMarketBar? = null
+    suspend fun fetchLatestStockQuotes(
+        symbols: List<String>,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaStockQuote> = emptyMap()
+    suspend fun fetchHistoricalStockQuotes(
+        symbol: String,
+        startIso: String,
+        endIso: String,
+        limit: Int = 50,
+        pageToken: String? = null,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        sort: AlpacaSortDirection = AlpacaSortDirection.DESC,
+        credentials: AlpacaCredentials,
+    ): AlpacaStockQuotesPage = AlpacaStockQuotesPage(emptyList())
+    suspend fun fetchLatestStockTrade(
+        symbol: String,
+        feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
+        credentials: AlpacaCredentials,
+    ): AlpacaStockTrade? = null
+    suspend fun fetchNews(
+        symbols: List<String>,
+        limit: Int = 20,
+        pageToken: String? = null,
+        includeContent: Boolean = false,
+        credentials: AlpacaCredentials,
+    ): AlpacaNewsPage = AlpacaNewsPage(emptyList())
+    suspend fun fetchSymbolOrders(
+        symbol: String,
+        afterIso: String? = null,
+        limit: Int = 200,
+        credentials: AlpacaCredentials,
+    ): List<AlpacaOrder> = emptyList()
     suspend fun fetchMarketIndexQuotes(
         feed: AlpacaMarketDataFeed = AlpacaMarketDataFeed.IEX,
         credentials: AlpacaCredentials,
@@ -524,6 +580,66 @@ class AlpacaClient(
         val symbol: String,
     )
 
+    @Serializable
+    private data class AlpacaStockBarsEnvelopeDto(
+        val bars: JsonElement? = null,
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaLatestBarEnvelopeDto(
+        val bars: Map<String, AlpacaBarDto> = emptyMap(),
+        val bar: AlpacaBarDto? = null,
+    )
+
+    @Serializable
+    private data class AlpacaLatestQuotesEnvelopeDto(
+        val quotes: Map<String, AlpacaQuoteDto> = emptyMap(),
+    )
+
+    @Serializable
+    private data class AlpacaHistoricalQuotesEnvelopeDto(
+        val quotes: JsonElement? = null,
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
+    @Serializable
+    private data class AlpacaLatestTradesEnvelopeDto(
+        val trades: Map<String, AlpacaTradeDto> = emptyMap(),
+        val trade: AlpacaTradeDto? = null,
+    )
+
+    @Serializable
+    private data class AlpacaNewsItemDto(
+        val id: JsonElement? = null,
+        val headline: String? = null,
+        val summary: String? = null,
+        val author: String? = null,
+        @SerialName("created_at") val createdAt: String? = null,
+        @SerialName("updated_at") val updatedAt: String? = null,
+        val url: String? = null,
+        val symbols: List<String> = emptyList(),
+        val source: String? = null,
+    ) {
+        fun toDomain(): AlpacaNewsArticle = AlpacaNewsArticle(
+            id = (id as? JsonPrimitive)?.content ?: headline.orEmpty(),
+            headline = headline,
+            summary = summary,
+            author = author,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+            url = url,
+            symbols = symbols,
+            source = source,
+        )
+    }
+
+    @Serializable
+    private data class AlpacaNewsEnvelopeDto(
+        val news: List<AlpacaNewsItemDto> = emptyList(),
+        @SerialName("next_page_token") val nextPageToken: String? = null,
+    )
+
     override suspend fun fetchStockSnapshots(
         symbols: List<String>,
         feed: AlpacaMarketDataFeed,
@@ -531,7 +647,7 @@ class AlpacaClient(
     ): Map<String, AlpacaStockSnapshot> {
         val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
         if (cleaned.isEmpty()) return emptyMap()
-        val rawMap: Map<String, AlpacaSnapshotDto> = getDataJson(
+        val root: JsonElement = getDataJson(
             path = VicuApiPaths.AlpacaMarketData.STOCK_SNAPSHOTS,
             credentials = credentials,
             queryParams = mapOf(
@@ -539,10 +655,244 @@ class AlpacaClient(
                 "feed" to feed.queryValue,
             ),
         )
+        val rawMap: Map<String, AlpacaSnapshotDto> = when (root) {
+            is JsonObject -> {
+                val unwrapped = (root["snapshots"] as? JsonObject) ?: root
+                unwrapped.entries.mapNotNull { (k, v) ->
+                    runCatching { k to json.decodeFromJsonElement<AlpacaSnapshotDto>(v) }.getOrNull()
+                }.toMap()
+            }
+            else -> emptyMap()
+        }
         return rawMap.entries.associate { (sym, dto) ->
             val key = sym.trim().uppercase()
             key to dto.toDomain(key)
         }
+    }
+
+    override suspend fun fetchStockBars(
+        symbol: String,
+        timeframe: String,
+        startIso: String?,
+        endIso: String?,
+        limit: Int,
+        feed: AlpacaMarketDataFeed,
+        adjustment: String,
+        sort: AlpacaSortDirection,
+        credentials: AlpacaCredentials,
+    ): List<AlpacaMarketBar> {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return emptyList()
+
+        val collected = ArrayList<AlpacaMarketBar>()
+        var pageToken: String? = null
+        var pagesFetched = 0
+
+        while (pagesFetched < 4) {
+            val params = linkedMapOf(
+                "symbols" to normalized,
+                "timeframe" to timeframe,
+                "limit" to limit.coerceIn(1, 10_000).toString(),
+                "feed" to feed.queryValue,
+                "adjustment" to adjustment,
+                "sort" to sort.rawValue,
+            )
+            startIso?.takeIf { it.isNotBlank() }?.let { params["start"] = it }
+            endIso?.takeIf { it.isNotBlank() }?.let { params["end"] = it }
+            pageToken?.takeIf { it.isNotBlank() }?.let { params["page_token"] = it }
+
+            val envelope: AlpacaStockBarsEnvelopeDto = getDataJson(
+                path = VicuApiPaths.AlpacaMarketData.STOCK_BARS,
+                credentials = credentials,
+                queryParams = params,
+            )
+
+            val barDtos: List<AlpacaBarDto> = when (val barsEl = envelope.bars) {
+                is JsonArray -> barsEl.mapNotNull {
+                    runCatching { json.decodeFromJsonElement<AlpacaBarDto>(it) }.getOrNull()
+                }
+                is JsonObject -> {
+                    val symEl = barsEl[normalized]
+                        ?: barsEl.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+                    if (symEl is JsonArray) {
+                        symEl.mapNotNull {
+                            runCatching { json.decodeFromJsonElement<AlpacaBarDto>(it) }.getOrNull()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                }
+                else -> emptyList()
+            }
+            barDtos.forEach { collected.add(it.toDomain()) }
+            pagesFetched++
+            val next = envelope.nextPageToken?.takeIf { it.isNotBlank() }
+            if (next == null || barDtos.isEmpty() || collected.size >= limit) break
+            pageToken = next
+        }
+        return collected
+    }
+
+    override suspend fun fetchLatestStockBar(
+        symbol: String,
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): AlpacaMarketBar? {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return null
+        val envelope: AlpacaLatestBarEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.STOCK_LATEST_BARS,
+            credentials = credentials,
+            queryParams = mapOf(
+                "symbols" to normalized,
+                "feed" to feed.queryValue,
+            ),
+        )
+        val dto = envelope.bars[normalized]
+            ?: envelope.bars.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+            ?: envelope.bar
+        return dto?.toDomain()
+    }
+
+    override suspend fun fetchLatestStockQuotes(
+        symbols: List<String>,
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): Map<String, AlpacaStockQuote> {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return emptyMap()
+        val envelope: AlpacaLatestQuotesEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.STOCK_LATEST_QUOTES,
+            credentials = credentials,
+            queryParams = mapOf(
+                "symbols" to cleaned.joinToString(","),
+                "feed" to feed.queryValue,
+            ),
+        )
+        return envelope.quotes.entries.associate { (sym, dto) ->
+            sym.trim().uppercase() to dto.toDomain()
+        }
+    }
+
+    override suspend fun fetchHistoricalStockQuotes(
+        symbol: String,
+        startIso: String,
+        endIso: String,
+        limit: Int,
+        pageToken: String?,
+        feed: AlpacaMarketDataFeed,
+        sort: AlpacaSortDirection,
+        credentials: AlpacaCredentials,
+    ): AlpacaStockQuotesPage {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return AlpacaStockQuotesPage(emptyList())
+        val params = linkedMapOf(
+            "symbols" to normalized,
+            "start" to startIso,
+            "end" to endIso,
+            "limit" to limit.coerceIn(1, 1000).toString(),
+            "feed" to feed.queryValue,
+            "sort" to sort.rawValue,
+        )
+        pageToken?.takeIf { it.isNotBlank() }?.let { params["page_token"] = it }
+        val envelope: AlpacaHistoricalQuotesEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.STOCK_QUOTES,
+            credentials = credentials,
+            queryParams = params,
+        )
+        val quoteDtos: List<AlpacaQuoteDto> = when (val quotesEl = envelope.quotes) {
+            is JsonArray -> quotesEl.mapNotNull {
+                runCatching { json.decodeFromJsonElement<AlpacaQuoteDto>(it) }.getOrNull()
+            }
+            is JsonObject -> {
+                val symEl = quotesEl[normalized]
+                    ?: quotesEl.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+                if (symEl is JsonArray) {
+                    symEl.mapNotNull {
+                        runCatching { json.decodeFromJsonElement<AlpacaQuoteDto>(it) }.getOrNull()
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> emptyList()
+        }
+        return AlpacaStockQuotesPage(
+            quotes = quoteDtos.map { it.toDomain() },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchLatestStockTrade(
+        symbol: String,
+        feed: AlpacaMarketDataFeed,
+        credentials: AlpacaCredentials,
+    ): AlpacaStockTrade? {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return null
+        val envelope: AlpacaLatestTradesEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.STOCK_LATEST_TRADES,
+            credentials = credentials,
+            queryParams = mapOf(
+                "symbols" to normalized,
+                "feed" to feed.queryValue,
+            ),
+        )
+        val dto = envelope.trades[normalized]
+            ?: envelope.trades.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
+            ?: envelope.trade
+        return dto?.toDomain()
+    }
+
+    override suspend fun fetchNews(
+        symbols: List<String>,
+        limit: Int,
+        pageToken: String?,
+        includeContent: Boolean,
+        credentials: AlpacaCredentials,
+    ): AlpacaNewsPage {
+        val cleaned = symbols.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+        val params = linkedMapOf(
+            "limit" to limit.coerceIn(1, 50).toString(),
+            "include_content" to includeContent.toString(),
+        )
+        if (cleaned.isNotEmpty()) {
+            params["symbols"] = cleaned.joinToString(",")
+        }
+        pageToken?.takeIf { it.isNotBlank() }?.let { params["page_token"] = it }
+
+        val envelope: AlpacaNewsEnvelopeDto = getDataJson(
+            path = VicuApiPaths.AlpacaMarketData.NEWS,
+            credentials = credentials,
+            queryParams = params,
+        )
+        return AlpacaNewsPage(
+            articles = envelope.news.map { it.toDomain() },
+            nextPageToken = envelope.nextPageToken?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    override suspend fun fetchSymbolOrders(
+        symbol: String,
+        afterIso: String?,
+        limit: Int,
+        credentials: AlpacaCredentials,
+    ): List<AlpacaOrder> {
+        val normalized = symbol.trim().uppercase()
+        if (normalized.isEmpty()) return emptyList()
+        val params = linkedMapOf(
+            "status" to "all",
+            "symbols" to normalized,
+            "nested" to "true",
+            "direction" to "desc",
+            "limit" to limit.coerceIn(1, 500).toString(),
+        )
+        afterIso?.takeIf { it.isNotBlank() }?.let { params["after"] = it }
+        return getJson(
+            path = VicuApiPaths.AlpacaTrading.ORDERS,
+            credentials = credentials,
+            queryParams = params,
+        )
     }
 
     override suspend fun fetchMarketIndexQuotes(

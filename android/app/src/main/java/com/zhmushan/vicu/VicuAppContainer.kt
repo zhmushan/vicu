@@ -10,7 +10,9 @@ import com.zhmushan.vicu.core.network.VicuEndpoints
 import com.zhmushan.vicu.core.network.alpaca.AlpacaClient
 import com.zhmushan.vicu.core.network.alpaca.AlpacaService
 import com.zhmushan.vicu.core.network.alpaca.AlpacaStockStreamClient
+import com.zhmushan.vicu.core.network.broker.AssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.BrokerGateway
+import com.zhmushan.vicu.core.network.broker.DefaultAssetDetailGateway
 import com.zhmushan.vicu.core.network.broker.DefaultMarketsGateway
 import com.zhmushan.vicu.core.network.broker.MarketsGateway
 import com.zhmushan.vicu.core.network.broker.RealtimeEventCoordinator
@@ -132,6 +134,13 @@ class VicuAppContainer(context: Context) {
         alpacaService = alpacaClient,
         vicuTradingService = tradingClient,
         cacheStore = watchlistCacheStore,
+    )
+
+    val assetDetailGateway: AssetDetailGateway = DefaultAssetDetailGateway(
+        alpacaService = alpacaClient,
+        brokerGateway = brokerGateway,
+        vicuMarketService = marketClient,
+        vicuCompanyService = companyClient,
     )
 
     val recentSearchPreferences: RecentSearchPreferences = object : RecentSearchPreferences {

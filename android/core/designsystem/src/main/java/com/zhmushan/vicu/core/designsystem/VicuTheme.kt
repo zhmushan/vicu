@@ -308,6 +308,40 @@ fun rememberVicuGlassSupported(isJankDegraded: Boolean = false): Boolean {
 }
 
 /**
+ * Theme-tuned frosted glass tint/backdrop/scrim parameters for floating chrome.
+ * Light mode carries a firmer translucent milk scrim so scrolled dark card text beneath
+ * the bar remains softly diffused rather than bleeding through labels and icons.
+ */
+@Immutable
+data class VicuGlassSurfaceSpec(
+    val tintColor: Color,
+    val backgroundColor: Color,
+    val overlayScrim: Color,
+    val borderColor: Color,
+    val fallbackFill: Color,
+) {
+    companion object {
+        val Light = VicuGlassSurfaceSpec(
+            tintColor = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+            backgroundColor = VicuColorTokens.LightGroupedSurface.copy(alpha = 0.88f),
+            overlayScrim = Color(0xFFFDFDFF).copy(alpha = 0.56f),
+            borderColor = Color(0x22000000),
+            fallbackFill = VicuColorTokens.LightGroupedSurface.copy(alpha = 0.96f),
+        )
+
+        val Dark = VicuGlassSurfaceSpec(
+            tintColor = Color(0xFF1C1C1E).copy(alpha = 0.58f),
+            backgroundColor = VicuColorTokens.DarkGroupedSurface.copy(alpha = 0.86f),
+            overlayScrim = Color(0xFF161618).copy(alpha = 0.34f),
+            borderColor = Color(0x28FFFFFF),
+            fallbackFill = VicuColorTokens.DarkGroupedSurface.copy(alpha = 0.92f),
+        )
+
+        fun forTheme(isDark: Boolean): VicuGlassSurfaceSpec = if (isDark) Dark else Light
+    }
+}
+
+/**
  * Floating control-layer pill bar (single-layer Haze Glass on supported devices,
  * calm translucent fallback otherwise). Never nest glass inside this container.
  */
@@ -316,32 +350,39 @@ fun VicuGlassPillBar(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
     glassEnabled: Boolean = rememberVicuGlassSupported(),
+    shape: RoundedCornerShape = CircleShape,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = VicuTheme.colors
-    val shape = CircleShape
-    val fallbackFill = colors.groupedSurface.copy(alpha = if (colors.isDark) 0.92f else 0.94f)
+    val spec = VicuGlassSurfaceSpec.forTheme(isDark = colors.isDark)
 
     val containerModifier = if (glassEnabled) {
+        val glassStyle = GlassStyle.regular.then {
+            shape(shape)
+            tint(spec.tintColor)
+            backgroundColor(spec.backgroundColor)
+        }
         modifier
             .clip(shape)
             .hazeGlass(
                 input = HazeInput.Sources(state = hazeState),
-                style = GlassStyle.regular,
+                style = glassStyle,
                 performanceMode = HazePerformanceMode.Balanced,
             )
-            .border(0.75.dp, colors.divider, shape)
+            .background(spec.overlayScrim, shape)
+            .border(0.75.dp, spec.borderColor, shape)
     } else {
         modifier
             .clip(shape)
-            .background(fallbackFill, shape)
-            .border(0.75.dp, colors.divider, shape)
+            .background(spec.fallbackFill, shape)
+            .border(0.75.dp, spec.borderColor, shape)
     }
 
     Row(
         modifier = containerModifier
             .heightIn(min = 56.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )

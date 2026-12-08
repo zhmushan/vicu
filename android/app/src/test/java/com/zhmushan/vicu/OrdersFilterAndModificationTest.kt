@@ -5,10 +5,13 @@ import com.zhmushan.vicu.core.model.AlpacaDateParser
 import com.zhmushan.vicu.core.model.AlpacaOrder
 import com.zhmushan.vicu.core.model.AlpacaReplaceOrderRequest
 import com.zhmushan.vicu.core.model.AlpacaTradeUpdateType
+import com.zhmushan.vicu.core.model.AssetChartRange
 import com.zhmushan.vicu.core.model.OrderDraft
 import com.zhmushan.vicu.core.model.OrderSide
 import com.zhmushan.vicu.core.model.OrderType
 import com.zhmushan.vicu.core.model.TimeInForce
+import com.zhmushan.vicu.feature.asset.assetChartAxisPattern
+import com.zhmushan.vicu.feature.asset.assetChartScrubPattern
 import com.zhmushan.vicu.feature.orders.OrderModificationDraft
 import com.zhmushan.vicu.feature.orders.OrderModificationError
 import com.zhmushan.vicu.feature.orders.OrderPerformanceCalculator
@@ -234,5 +237,21 @@ class OrdersFilterAndModificationTest {
         // Entry avg = (10*100 + 5*120) / 15 = 1600 / 15 = 106.6667
         assertEquals(BigDecimal("106.6667"), perf.avgEntryPrice)
         assertEquals(BigDecimal("150.0000"), perf.avgExitPrice)
+    }
+
+    @Test
+    fun `asset chart DateTimeFormatter patterns are valid across all chart ranges`() {
+        val sampleInstant = Instant.parse("2026-12-08T15:30:00Z")
+        for (range in AssetChartRange.entries) {
+            val axisFmt = java.time.format.DateTimeFormatter
+                .ofPattern(assetChartAxisPattern(range), java.util.Locale.US)
+                .withZone(java.time.ZoneId.of("America/New_York"))
+            val scrubFmt = java.time.format.DateTimeFormatter
+                .ofPattern(assetChartScrubPattern(range), java.util.Locale.US)
+                .withZone(java.time.ZoneId.of("America/New_York"))
+            assertTrue(axisFmt.format(sampleInstant).isNotBlank())
+            assertTrue(scrubFmt.format(sampleInstant).isNotBlank())
+        }
+        assertTrue(assetChartScrubPattern(AssetChartRange.ONE_DAY).contains("'ET'"))
     }
 }

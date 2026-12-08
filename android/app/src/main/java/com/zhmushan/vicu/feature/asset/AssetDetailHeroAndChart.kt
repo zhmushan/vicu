@@ -128,24 +128,14 @@ fun AssetDetailHeroAndChartCard(
     }
 
     val axisFormatter = remember(state.selectedRange) {
-        val pattern = when (state.selectedRange) {
-            AssetChartRange.ONE_DAY -> "HH:mm"
-            AssetChartRange.ONE_WEEK -> "MM/dd"
-            AssetChartRange.ONE_MONTH, AssetChartRange.THREE_MONTHS -> "MM/dd"
-            AssetChartRange.ONE_YEAR, AssetChartRange.ALL -> "yy/MM"
-        }
+        val pattern = assetChartAxisPattern(state.selectedRange)
         val dtf = DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(NY_ZONE)
         val formatter: (Long) -> String = { epochMs -> dtf.format(Instant.ofEpochMilli(epochMs)) }
         formatter
     }
 
     val scrubFormatter = remember(state.selectedRange) {
-        val pattern = when (state.selectedRange) {
-            AssetChartRange.ONE_DAY -> "HH:mm ET"
-            AssetChartRange.ONE_WEEK -> "MMM d, HH:mm"
-            AssetChartRange.ONE_MONTH, AssetChartRange.THREE_MONTHS -> "MMM d, yyyy"
-            AssetChartRange.ONE_YEAR, AssetChartRange.ALL -> "MMM d, yyyy"
-        }
+        val pattern = assetChartScrubPattern(state.selectedRange)
         val dtf = DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(NY_ZONE)
         val formatter: (Long) -> String = { epochMs -> dtf.format(Instant.ofEpochMilli(epochMs)) }
         formatter
@@ -396,3 +386,17 @@ private fun rangeDescriptionLabel(range: AssetChartRange, resources: Resources):
         AssetChartRange.ONE_YEAR -> resources.getString(R.string.chart_range_past_year)
         AssetChartRange.ALL -> resources.getString(R.string.android_asset_all_time_range)
     }
+
+internal fun assetChartAxisPattern(range: AssetChartRange): String = when (range) {
+    AssetChartRange.ONE_DAY -> "HH:mm"
+    AssetChartRange.ONE_WEEK -> "MM/dd"
+    AssetChartRange.ONE_MONTH, AssetChartRange.THREE_MONTHS -> "MM/dd"
+    AssetChartRange.ONE_YEAR, AssetChartRange.ALL -> "yy/MM"
+}
+
+internal fun assetChartScrubPattern(range: AssetChartRange): String = when (range) {
+    AssetChartRange.ONE_DAY -> "HH:mm 'ET'"
+    AssetChartRange.ONE_WEEK -> "MMM d, HH:mm"
+    AssetChartRange.ONE_MONTH, AssetChartRange.THREE_MONTHS -> "MMM d, yyyy"
+    AssetChartRange.ONE_YEAR, AssetChartRange.ALL -> "MMM d, yyyy"
+}

@@ -1,0 +1,278 @@
+package com.zhmushan.vicu.core.designsystem
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+
+@Immutable
+data class VicuSpacing(
+    val pageHorizontal: Dp = 20.dp,
+    val pageTop: Dp = 12.dp,
+    val pageBottom: Dp = 36.dp,
+    val section: Dp = 24.dp,
+    val group: Dp = 12.dp,
+    val rowVertical: Dp = 14.dp,
+    val cardRadius: Dp = 18.dp,
+    val chipRadius: Dp = 20.dp,
+    val focusBorderWidth: Dp = 1.5.dp,
+    val minTouchTarget: Dp = 48.dp,
+)
+
+private val LocalVicuColors = staticCompositionLocalOf { VicuColorTokens.LightColors }
+private val LocalVicuTypography = staticCompositionLocalOf { VicuTypography.Default }
+private val LocalVicuSpacing = staticCompositionLocalOf { VicuSpacing() }
+
+object VicuTheme {
+    val colors: VicuColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVicuColors.current
+
+    val typography: VicuTypography
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVicuTypography.current
+
+    val spacing: VicuSpacing
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVicuSpacing.current
+}
+
+@Composable
+fun VicuTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val vicuColors = if (darkTheme) VicuColorTokens.DarkColors else VicuColorTokens.LightColors
+    val spacing = remember { VicuSpacing() }
+
+    val materialColors = if (darkTheme) {
+        darkColorScheme(
+            primary = vicuColors.brandText,
+            onPrimary = vicuColors.actionPrimaryForeground,
+            background = vicuColors.pageBackground,
+            onBackground = vicuColors.textPrimary,
+            surface = vicuColors.groupedSurface,
+            onSurface = vicuColors.textPrimary,
+            surfaceVariant = vicuColors.chipMutedFill,
+            onSurfaceVariant = vicuColors.textSecondary,
+            outline = vicuColors.divider,
+            error = vicuColors.negative,
+        )
+    } else {
+        lightColorScheme(
+            primary = vicuColors.brandText,
+            onPrimary = vicuColors.brandForeground,
+            background = vicuColors.pageBackground,
+            onBackground = vicuColors.textPrimary,
+            surface = vicuColors.groupedSurface,
+            onSurface = vicuColors.textPrimary,
+            surfaceVariant = vicuColors.chipMutedFill,
+            onSurfaceVariant = vicuColors.textSecondary,
+            outline = vicuColors.divider,
+            error = vicuColors.negative,
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalVicuColors provides vicuColors,
+        LocalVicuTypography provides VicuTypography.Default,
+        LocalVicuSpacing provides spacing,
+    ) {
+        MaterialTheme(
+            colorScheme = materialColors,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Borderless grouped card using surface brightness contrast on `pageBackground`.
+ * Resting borders are omitted by design; `focusedBorderColor` applies only when an input card has focus.
+ */
+@Composable
+fun VicuCard(
+    modifier: Modifier = Modifier,
+    focusedBorderColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = VicuTheme.colors
+    val spacing = VicuTheme.spacing
+    val border = focusedBorderColor?.let { BorderStroke(spacing.focusBorderWidth, it) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(spacing.cardRadius),
+        color = colors.groupedSurface,
+        contentColor = colors.textPrimary,
+        border = border,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun VicuCardDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 0.5.dp,
+        color = VicuTheme.colors.divider,
+    )
+}
+
+/**
+ * Layered geometric V brand mark echoing iOS `Resources/AppIcon.icon`:
+ * coral-red downward dip bar in back + emerald upward rally bar in front, meeting at a concentric vertex.
+ */
+@Composable
+fun VicuBrandMark(
+    modifier: Modifier = Modifier,
+) {
+    val surfaceTint = VicuTheme.colors.brandSurfaceTint
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(surfaceTint),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.matchParentSize().padding(6.dp)) {
+            val w = size.width
+            val h = size.height
+            val strokeWidth = w * 0.24f
+            val vertex = Offset(w * 0.50f, h * 0.80f)
+            val leftTop = Offset(w * 0.18f, h * 0.22f)
+            val rightTop = Offset(w * 0.82f, h * 0.18f)
+
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(VicuColorTokens.DipCoralStart, VicuColorTokens.DipCoralEnd),
+                    start = leftTop,
+                    end = vertex,
+                ),
+                start = leftTop,
+                end = vertex,
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(VicuColorTokens.RallyMintStart, VicuColorTokens.RallyEmeraldEnd),
+                    start = rightTop,
+                    end = vertex,
+                ),
+                start = vertex,
+                end = rightTop,
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/**
+ * Evaluates whether hardware RenderEffect glass should remain active on this device right now.
+ * Automatically downgrades on pre-API-31 devices, low-RAM targets, or active Battery Saver.
+ */
+@Composable
+fun rememberVicuGlassSupported(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return@remember false
+        }
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val lowRam = am?.isLowRamDevice == true
+        val powerSave = pm?.isPowerSaveMode == true
+        !lowRam && !powerSave
+    }
+}
+
+/**
+ * Floating control-layer pill bar (single-layer Haze Glass on supported devices,
+ * calm translucent fallback otherwise). Never nest glass inside this container.
+ */
+@Composable
+fun VicuGlassPillBar(
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+    glassEnabled: Boolean = rememberVicuGlassSupported(),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = VicuTheme.colors
+    val shape = CircleShape
+    val fallbackFill = colors.groupedSurface.copy(alpha = if (colors.isDark) 0.90f else 0.94f)
+
+    val containerModifier = if (glassEnabled) {
+        modifier
+            .clip(shape)
+            .hazeGlass(
+                input = HazeInput.Sources(state = hazeState),
+                style = GlassStyle.regular,
+                performanceMode = HazePerformanceMode.Balanced,
+            )
+            .border(0.75.dp, colors.divider, shape)
+    } else {
+        modifier
+            .clip(shape)
+            .background(fallbackFill, shape)
+            .border(0.75.dp, colors.divider, shape)
+    }
+
+    Row(
+        modifier = containerModifier
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}

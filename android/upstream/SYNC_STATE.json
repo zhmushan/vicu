@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "upstream_repo": "starriv/vicu",
+  "upstream_branch": "main",
+  "upstream_sha": "a8f03f891a2297b8d9f5059a3052f74309e5176b",
+  "upstream_short_sha": "a8f03f8",
+  "upstream_commit_date": "2026-12-08T04:00:15+08:00",
+  "last_synced_at": "2026-12-08",
+  "localization": {
+    "source": "Resources/Localizable.xcstrings",
+    "total_keys": 1243,
+    "string_entries": 1242,
+    "plural_entries": 1,
+    "outputs": [
+      "android/app/src/main/res/values/strings.xml",
+      "android/app/src/main/res/values-zh-rCN/strings.xml"
+    ]
+  },
+  "module_coverage": {
+    ":core:model": "phase0_scaffold",
+    ":core:designsystem": "phase0_scaffold",
+    ":core:network": "phase0_scaffold",
+    ":core:storage": "phase0_scaffold",
+    ":core:charts": "phase0_scaffold",
+    ":app": "phase0_shell"
+  }
+}

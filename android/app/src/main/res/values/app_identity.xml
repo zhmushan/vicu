@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kept separate from auto-generated strings.xml so export_strings.py can overwrite safely. -->
+    <string name="app_name">Vicu</string>
+</resources>
